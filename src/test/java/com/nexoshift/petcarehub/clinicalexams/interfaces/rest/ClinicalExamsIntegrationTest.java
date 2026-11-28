@@ -60,9 +60,13 @@ class ClinicalExamsIntegrationTest {
   }
 
   private long newConsultation(boolean start) throws Exception {
+    return newConsultation(owner.petId(), start);
+  }
+
+  private long newConsultation(long petId, boolean start) throws Exception {
     var created = api.send(HttpMethod.POST, "/api/v1/clinical-consultations", vet(),
         "{\"petId\": %d, \"clinicId\": %d, \"consultingRoomId\": %d, \"reason\": \"Cojera\"}"
-            .formatted(owner.petId(), clinic.clinicId(), clinic.consultingRoomId()));
+            .formatted(petId, clinic.clinicId(), clinic.consultingRoomId()));
     assertThat(created.status()).as(created.body()).isEqualTo(201);
     var id = created.number("id");
     if (start) {
@@ -121,7 +125,11 @@ class ClinicalExamsIntegrationTest {
   @Test
   @DisplayName("Requesting needs a consultation in progress (409) that exists (404) and valid data (400)")
   void requestRules() throws Exception {
-    assertThat(request(vet(), newConsultation(false), "LABORATORY").status()).isEqualTo(409);
+    // The pet of the setup already has an open consultation, so use another patient.
+    var otherPet = api.ownerWithPet();
+    api.registerPatient(clinic, otherPet.petId());
+    assertThat(request(vet(), newConsultation(otherPet.petId(), false), "LABORATORY").status())
+        .isEqualTo(409);
     assertThat(request(vet(), 999_999, "LABORATORY").status()).isEqualTo(404);
     assertThat(request(vet(), consultationId, "MRI").status()).isEqualTo(400);
     assertThat(api.send(HttpMethod.POST, EXAMS, vet(), "{\"type\": \"OTHER\"}").status())

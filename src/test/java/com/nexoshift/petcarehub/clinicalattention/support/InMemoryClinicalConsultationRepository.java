@@ -38,6 +38,13 @@ public class InMemoryClinicalConsultationRepository implements ClinicalConsultat
   }
 
   @Override
+  public boolean existsOpenConsultationByPetId(PetId petId) {
+    return store.values().stream()
+        .anyMatch(consultation -> consultation.getPetId().equals(petId)
+            && consultation.getStatus().isOpen());
+  }
+
+  @Override
   public List<ClinicalConsultation> findAllByPetIdOrderByCreatedAtDesc(PetId petId) {
     return store.values().stream()
         .filter(consultation -> consultation.getPetId().equals(petId))

@@ -134,6 +134,37 @@ class ClinicalConsultationCommandServiceImplTest {
     assertThat(service.handle(noRoom)).isPresent();
   }
 
+  @Test
+  @DisplayName("A pet with a CREATED consultation cannot get a second one (409)")
+  void rejectsSecondConsultationWhileCreated() {
+    createConsultation();
+
+    assertThatThrownBy(() -> service.handle(createCommand()))
+        .isInstanceOf(PetHasOpenConsultationException.class);
+    assertThat(repository.size()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("A pet with an IN_PROGRESS consultation cannot get a second one, not even from another veterinarian")
+  void rejectsSecondConsultationWhileInProgress() {
+    startedConsultation();
+    var fromOtherVeterinarian = new CreateClinicalConsultationCommand(
+        PET_ID, OTHER_USER_ID, CLINIC_ID, null, "Second opinion");
+
+    assertThatThrownBy(() -> service.handle(fromOtherVeterinarian))
+        .isInstanceOf(PetHasOpenConsultationException.class);
+  }
+
+  @Test
+  @DisplayName("After the open consultation is cancelled, a new one can be opened")
+  void allowsNewConsultationAfterCancellation() {
+    var id = createConsultation();
+    service.handle(new CancelClinicalConsultationCommand(id, USER_ID, "No show"));
+
+    assertThat(service.handle(createCommand())).isPresent();
+    assertThat(repository.size()).isEqualTo(2);
+  }
+
   // ----------------------------------------------------------- full lifecycle
 
   @Test

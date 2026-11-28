@@ -349,12 +349,29 @@ class ClinicalConsultationsControllerIntegrationTest {
         .isEqualTo(409);
   }
 
+  @Test
+  @DisplayName("A pet with an open consultation cannot get another one (409) until it is closed")
+  void onlyOneOpenConsultationPerPet() throws Exception {
+    var open = createConsultation(veterinarianToken);
+
+    var second = send(HttpMethod.POST, BASE, veterinarianToken, validBody());
+    assertThat(second.status()).as(second.body()).isEqualTo(409);
+    assertThat(second.body()).contains("already has an open clinical consultation");
+
+    assertThat(send(HttpMethod.PUT, BASE + "/" + open + "/cancel", veterinarianToken,
+        "{\"reason\": \"Wrong pet\"}").status()).isEqualTo(200);
+    createConsultation(veterinarianToken);
+  }
+
   // --------------------------------------------------------------- by pet
 
   @Test
   @DisplayName("A veterinarian of the clinic lists the consultations of a patient, newest first")
   void listsConsultationsOfPet() throws Exception {
     var first = createConsultation(veterinarianToken);
+    // A pet has only one open consultation at a time: close the first one before the second.
+    assertThat(send(HttpMethod.PUT, BASE + "/" + first + "/cancel", veterinarianToken,
+        "{\"reason\": \"Rescheduled\"}").status()).isEqualTo(200);
     var second = createConsultation(veterinarianToken);
 
     var reply = send(HttpMethod.GET, "/api/v1/pets/" + owner.petId() + "/clinical-consultations",
