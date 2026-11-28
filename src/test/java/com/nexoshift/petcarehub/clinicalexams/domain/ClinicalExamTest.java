@@ -68,25 +68,29 @@ class ClinicalExamTest {
   }
 
   @Test
-  void blankIndicationIsStoredAsNull() {
-    var exam = new ClinicalExam(new ClinicalConsultationId(1L), new ClinicId(1L), new PetId(1L),
-        new VeterinarianId(1L), ExamType.LABORATORY, "   ");
+  void indicationIsRequiredAndTrimmed() {
+    assertThatThrownBy(() -> new ClinicalExam(new ClinicalConsultationId(1L), new ClinicId(1L),
+        new PetId(1L), new VeterinarianId(1L), ExamType.LABORATORY, "   "))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new ClinicalExam(new ClinicalConsultationId(1L), new ClinicId(1L),
+        new PetId(1L), new VeterinarianId(1L), ExamType.LABORATORY, null))
+        .isInstanceOf(IllegalArgumentException.class);
 
-    assertThat(exam.getIndication()).isNull();
+    assertThat(newExam().getIndication()).isEqualTo("Tórax lateral");
   }
 
   @Test
   void requiresConsultationClinicPetVeterinarianAndType() {
     assertThatThrownBy(() -> new ClinicalExam(new ClinicalConsultationId(1L), null, new PetId(1L),
-        new VeterinarianId(1L), ExamType.OTHER, null)).isInstanceOf(IllegalArgumentException.class);
+        new VeterinarianId(1L), ExamType.OTHER, "Control")).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new ClinicalExam(null, new ClinicId(1L), new PetId(1L), new VeterinarianId(1L),
-        ExamType.OTHER, null)).isInstanceOf(IllegalArgumentException.class);
+        ExamType.OTHER, "Control")).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new ClinicalExam(new ClinicalConsultationId(1L), new ClinicId(1L), null,
-        new VeterinarianId(1L), ExamType.OTHER, null)).isInstanceOf(IllegalArgumentException.class);
+        new VeterinarianId(1L), ExamType.OTHER, "Control")).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new ClinicalExam(new ClinicalConsultationId(1L), new ClinicId(1L), new PetId(1L),
-        null, ExamType.OTHER, null)).isInstanceOf(IllegalArgumentException.class);
+        null, ExamType.OTHER, "Control")).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new ClinicalExam(new ClinicalConsultationId(1L), new ClinicId(1L), new PetId(1L),
-        new VeterinarianId(1L), null, null)).isInstanceOf(IllegalArgumentException.class);
+        new VeterinarianId(1L), null, "Control")).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
