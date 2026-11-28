@@ -160,11 +160,14 @@ class VisionAnalysesControllerIntegrationTest {
     var otherPet = api.ownerWithPet();
     api.registerPatient(clinic, otherPet.petId());
     var notStarted = consultation(false);
+    assertThat(upload(token, owner.petId(), notStarted).status()).isEqualTo(409);
+    // A pet has only one open consultation at a time: cancel it before opening the next one.
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/clinical-consultations/" + notStarted
+        + "/cancel", token, "{\"reason\": \"Rescheduled\"}").status()).isEqualTo(200);
     var started = consultation(true);
 
     assertThat(upload(token, owner.petId(), 999_999L).status()).isEqualTo(404);
     assertThat(upload(token, otherPet.petId(), started).status()).isEqualTo(400);
-    assertThat(upload(token, owner.petId(), notStarted).status()).isEqualTo(409);
 
     var ok = upload(token, owner.petId(), started);
     assertThat(ok.status()).as(ok.body()).isEqualTo(201);

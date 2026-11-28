@@ -2,6 +2,7 @@ package com.nexoshift.petcarehub.clinicalattention.application.internal.commands
 
 import com.nexoshift.petcarehub.clinicalattention.application.internal.outboundservices.acl.ExternalProfilesService;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.ClinicalConsultationNotFoundException;
+import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetHasOpenConsultationException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotPatientOfClinicException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.VeterinarianNotAuthorizedException;
@@ -66,7 +67,11 @@ public class ClinicalConsultationCommandServiceImpl implements ClinicalConsultat
     if (!externalProfilesService.isPetPatientOfClinic(petId, clinicId)) {
       throw new PetNotPatientOfClinicException(command.petId(), command.clinicId());
     }
-    // 5) el consultorio, si se envía, está activo en la clínica (400)
+    // 5) la mascota no tiene otra consulta abierta (CREATED o IN_PROGRESS) (409)
+    if (consultationRepository.existsOpenConsultationByPetId(petId)) {
+      throw new PetHasOpenConsultationException(command.petId());
+    }
+    // 6) el consultorio, si se envía, está activo en la clínica (400)
     if (command.consultingRoomId() != null && !externalProfilesService.isConsultingRoomActive(
             clinicId, new ConsultingRoomId(command.consultingRoomId()))) {
       throw new IllegalArgumentException("The consulting room is not active in the clinic");
