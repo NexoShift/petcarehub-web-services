@@ -44,7 +44,7 @@ class ClinicalExamCommandServiceImplTest {
 
   private static ClinicalExam exam() {
     return new ClinicalExam(new ClinicalConsultationId(5L), new ClinicId(1L), new PetId(7L), new VeterinarianId(100L),
-        ExamType.LABORATORY, null);
+        ExamType.LABORATORY, "Hemograma");
   }
 
   @Test
@@ -63,12 +63,23 @@ class ClinicalExamCommandServiceImplTest {
   }
 
   @Test
+  void requestNeedsAnIndication() {
+    assertThatThrownBy(() -> new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, " "))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY,
+        "x".repeat(501))).isInstanceOf(IllegalArgumentException.class);
+    verify(repository, never()).save(any());
+  }
+
+  @Test
   void requestNeedsAConsultationInProgress() {
     when(guard.requireVeterinarianOfConsultation(10L, 5L)).thenReturn(new VeterinarianId(100L));
     when(clinicalAttention.isConsultationInProgress(5L)).thenReturn(false);
 
     assertThatThrownBy(() -> service.handle(
-        new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, null)))
+        new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, "Hemograma")))
         .isInstanceOf(ConsultationNotAvailableException.class);
     verify(repository, never()).save(any());
   }

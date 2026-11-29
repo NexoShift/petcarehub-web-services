@@ -102,7 +102,7 @@ class ClinicalExamAccessGuardTest {
         new com.nexoshift.petcarehub.clinicalexams.domain.model.valueobjects.ClinicId(1L),
         new com.nexoshift.petcarehub.clinicalexams.domain.model.valueobjects.PetId(7L),
         new com.nexoshift.petcarehub.clinicalexams.domain.model.valueobjects.VeterinarianId(100L),
-        com.nexoshift.petcarehub.clinicalexams.domain.model.valueobjects.ExamType.OTHER, null);
+        com.nexoshift.petcarehub.clinicalexams.domain.model.valueobjects.ExamType.OTHER, "Control");
   }
 
   @Test

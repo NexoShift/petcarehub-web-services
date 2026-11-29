@@ -81,12 +81,16 @@ public class ClinicalExam extends AuditableAbstractAggregateRoot<ClinicalExam> {
             throw new IllegalArgumentException(
                     "Consultation, clinic, pet, veterinarian and type are required");
         }
+        // The laboratory and the owner need to know why the exam is requested.
+        if (indication == null || indication.isBlank()) {
+            throw new IllegalArgumentException("Exam indication is required");
+        }
         this.consultationId = consultationId;
         this.clinicId = clinicId;
         this.petId = petId;
         this.requestedBy = requestedBy;
         this.type = type;
-        this.indication = indication == null || indication.isBlank() ? null : indication.trim();
+        this.indication = indication.trim();
         this.status = ExamStatus.REQUESTED;
         this.requestedAt = Instant.now();
     }

@@ -134,6 +134,13 @@ class ClinicalExamsIntegrationTest {
     assertThat(request(vet(), consultationId, "MRI").status()).isEqualTo(400);
     assertThat(api.send(HttpMethod.POST, EXAMS, vet(), "{\"type\": \"OTHER\"}").status())
         .isEqualTo(400);
+    // The indication is required: the lab and the owner need to know why it was requested.
+    var withoutIndication = api.send(HttpMethod.POST, EXAMS, vet(),
+        "{\"consultationId\": %d, \"type\": \"LABORATORY\"}".formatted(consultationId));
+    assertThat(withoutIndication.status()).as(withoutIndication.body()).isEqualTo(400);
+    assertThat(api.send(HttpMethod.POST, EXAMS, vet(),
+        "{\"consultationId\": %d, \"type\": \"LABORATORY\", \"indication\": \"  \"}"
+            .formatted(consultationId)).status()).isEqualTo(400);
   }
 
   @Test
