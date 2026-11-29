@@ -191,7 +191,7 @@ All endpoints live under `/api/v1` and, except authentication, require `Authoriz
 
 ### Profiles & Organization
 - `/api/v1/pet-owners`: Pet owner profiles and profile image.
-- `/api/v1/pet-owners/{petOwnerId}/pets` · `/api/v1/pets`: Pets (search by `petCode`).
+- `/api/v1/pet-owners/{petOwnerId}/pets` · `/api/v1/pets`: Pets (search by `petCode`); `PUT /api/v1/pets/{petId}/archive` · `/restore` (archived pets do not count for the plan limit).
 - `/api/v1/pets/{petId}/clinics`: Clinics where a pet is a patient.
 - `/api/v1/clinics`: Clinic profiles.
 - `/api/v1/clinics/{clinicId}/patients`: Clinic patients (registration requires the `petCode` shared by the owner).
@@ -201,7 +201,7 @@ All endpoints live under `/api/v1` and, except authentication, require `Authoriz
 - `/api/v1/clinics/{clinicId}/consulting-room-assignments`: Assignment of veterinarians to consulting rooms.
 
 ### Clinical Attention
-- `/api/v1/clinical-consultations`: Consultation lifecycle (`start`, `complete`, `cancel`).
+- `/api/v1/clinical-consultations`: Consultation lifecycle (`start`, `complete`, `cancel`); one open consultation per pet.
 - `/api/v1/clinical-consultations/{consultationId}/anamnesis`, `/physiological-assessments`, `/findings`, `/diagnoses`, `/diagnoses/{diagnosisId}/reevaluations`: Clinical records of a consultation.
 - `POST /api/v1/clinical-consultations/{consultationId}/treatments` · `/prescriptions`: Treatments and prescriptions (1 to 15 medications) of a consultation in progress.
 - `GET /api/v1/pets/{petId}/clinical-consultations`: Consultations of a pet.
@@ -218,7 +218,7 @@ All endpoints live under `/api/v1` and, except authentication, require `Authoriz
 
 ### Subscriptions
 - `GET /api/v1/plans` (public): Plans for pet owners and clinics.
-- `POST /api/v1/accounts/{accountId}/subscriptions` · `GET /api/v1/accounts/{accountId}/subscription`: Subscription of an account.
+- `POST /api/v1/accounts/{accountId}/subscriptions` · `GET /api/v1/accounts/{accountId}/subscription`: Subscription of an account (changes the plan while unpaid; subscribes again after a cancellation).
 - `POST /api/v1/accounts/{accountId}/subscription/checkout-sessions`: Stripe checkout session.
 - `PATCH /api/v1/accounts/{accountId}/subscription`: Scheduled cancellation and reactivation.
 - `/api/v1/accounts/{accountId}/subscription/payments` · `/entitlements` · `/ai-credits`: Payments, plan limits and AI credits.
@@ -228,7 +228,7 @@ All endpoints live under `/api/v1` and, except authentication, require `Authoriz
 ### AI Assistance
 - `/api/v1/ai/vision-analyses`: Computer vision analysis of skin photos and X-rays (by `petId` or `consultationId`).
 - `GET /api/v1/ai/clinical-backgrounds?petId=`: Clinical backgrounds used by the assistant.
-- `/api/v1/ai/clinical-assistances`: SOAP draft for the veterinarian, regenerations, decision on a draft and PDF report.
+- `/api/v1/ai/clinical-assistances`: SOAP draft for the veterinarian, regenerations, decision on a draft and PDF report (clinic, veterinarian, patient and owner).
 - `/api/v1/ai/owner-explanations`: Plain-language answers for the pet owner.
 
 ---
