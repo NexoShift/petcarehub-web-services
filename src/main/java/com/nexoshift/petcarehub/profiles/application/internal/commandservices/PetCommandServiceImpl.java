@@ -6,7 +6,9 @@ import com.nexoshift.petcarehub.profiles.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.PetOwnerNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ProfileOperationNotAllowedException;
 import com.nexoshift.petcarehub.profiles.domain.model.aggregates.Pet;
+import com.nexoshift.petcarehub.profiles.domain.model.commands.ArchivePetCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.commands.CreatePetCommand;
+import com.nexoshift.petcarehub.profiles.domain.model.commands.RestorePetCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.commands.UpdatePetCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.commands.UpdatePetImageCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.OwnerId;
@@ -82,7 +84,8 @@ public class PetCommandServiceImpl implements PetCommandService {
         // Lock the subscription before counting, so two requests cannot pass the limit together.
         var accountId = iamExternalService.fetchAccountIdByUserId(authenticatedUserId);
         subscriptionsExternalService.lockActiveSubscription(accountId);
-        var registeredPets = petRepository.countByOwnerId(new OwnerId(petOwner.getId()));
+        // Archived pets do not count for the plan limit.
+        var registeredPets = petRepository.countActiveByOwnerId(new OwnerId(petOwner.getId()));
         subscriptionsExternalService.ensurePetRegistrationAllowed(accountId, registeredPets);
 
         var pet = new Pet(command);
@@ -155,5 +158,60 @@ public class PetCommandServiceImpl implements PetCommandService {
         pet.updateProfileImage(command.profileImageKey());
 
         return Optional.of(petRepository.save(pet));
+    }
+
+    /**
+     * Archives a pet of the authenticated owner. It frees its place in the plan and keeps all
+     * its history. Only the owner can do it.
+     */
+    @Override
+    @Transactional
+    public Optional<Pet> handle(ArchivePetCommand command) {
+
+        var pet = findPetOfAuthenticatedOwner(command.petId(),
+                "You cannot archive another owner's pet");
+
+        pet.archive();
+
+        return Optional.of(petRepository.save(pet));
+    }
+
+    /**
+     * Restores an archived pet of the authenticated owner. It counts again for the plan, so the
+     * subscription must be active and allow one more pet (403 / 409).
+     */
+    @Override
+    @Transactional
+    public Optional<Pet> handle(RestorePetCommand command) {
+
+        var pet = findPetOfAuthenticatedOwner(command.petId(),
+                "You cannot restore another owner's pet");
+
+        if (pet.isArchived()) {
+            var accountId = iamExternalService.fetchAccountIdByUserId(
+                    iamExternalService.fetchAuthenticatedUserId());
+            subscriptionsExternalService.lockActiveSubscription(accountId);
+            var activePets = petRepository.countActiveByOwnerId(pet.getOwnerId());
+            subscriptionsExternalService.ensurePetRegistrationAllowed(accountId, activePets);
+        }
+
+        pet.restore();
+
+        return Optional.of(petRepository.save(pet));
+    }
+
+    private Pet findPetOfAuthenticatedOwner(Long petId, String forbiddenMessage) {
+
+        var pet = petRepository.findById(petId)
+                .orElseThrow(() -> new PetNotFoundException(petId));
+
+        var petOwner = petOwnerRepository.findById(pet.getOwnerId().ownerId())
+                .orElseThrow(() -> new PetOwnerNotFoundException(pet.getOwnerId().ownerId()));
+
+        if (!petOwner.getUserId().userId().equals(iamExternalService.fetchAuthenticatedUserId())) {
+            throw new ProfileOperationNotAllowedException(forbiddenMessage);
+        }
+
+        return pet;
     }
 }

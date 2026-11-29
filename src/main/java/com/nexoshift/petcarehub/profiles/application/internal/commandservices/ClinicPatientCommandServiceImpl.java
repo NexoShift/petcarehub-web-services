@@ -3,6 +3,7 @@ package com.nexoshift.petcarehub.profiles.application.internal.commandservices;
 import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.acl.IamExternalService;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ClinicNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ClinicPatientAlreadyExistsException;
+import com.nexoshift.petcarehub.profiles.domain.exceptions.PetArchivedException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ProfileOperationNotAllowedException;
 import com.nexoshift.petcarehub.profiles.domain.model.aggregates.ClinicPatient;
@@ -85,6 +86,10 @@ public class ClinicPatientCommandServiceImpl implements ClinicPatientCommandServ
         if (!pet.getPetCode().value().equalsIgnoreCase(command.petCode().trim())) {
             throw new ProfileOperationNotAllowedException(
                     "The pet code does not match: ask the owner for the pet's code");
+        }
+
+        if (pet.isArchived()) {
+            throw new PetArchivedException(command.petId());
         }
 
         var clinicId = new ClinicId(command.clinicId());
