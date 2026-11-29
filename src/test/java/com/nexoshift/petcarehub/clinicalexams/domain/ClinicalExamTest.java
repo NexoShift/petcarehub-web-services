@@ -203,6 +203,42 @@ class ClinicalExamTest {
   }
 
   @Test
+  void requestedExamIsCancelledWithItsConsultation() {
+    var exam = newExam();
+
+    assertThat(exam.cancelBecauseConsultationWasCancelled("  No vino  ")).isTrue();
+
+    assertThat(exam.getStatus()).isEqualTo(ExamStatus.CANCELLED);
+    assertThat(exam.getCancellation()).get()
+        .satisfies(c -> assertThat(c.reason()).isEqualTo("Consulta cancelada: No vino"));
+  }
+
+  @Test
+  void requestedExamWithoutConsultationReasonUsesTheDefaultReason() {
+    var exam = newExam();
+
+    exam.cancelBecauseConsultationWasCancelled(null);
+
+    assertThat(exam.getCancellation()).get()
+        .satisfies(c -> assertThat(c.reason()).isEqualTo("Consulta cancelada"));
+  }
+
+  @Test
+  void startedOrFinishedExamsAreKeptWhenTheConsultationIsCancelled() {
+    var inProcess = examInProcess();
+    var validated = examWithValidatedResult();
+    var cancelled = newExam();
+    cancelled.cancel("Otro motivo");
+
+    assertThat(inProcess.cancelBecauseConsultationWasCancelled("x")).isFalse();
+    assertThat(validated.cancelBecauseConsultationWasCancelled("x")).isFalse();
+    assertThat(cancelled.cancelBecauseConsultationWasCancelled("x")).isFalse();
+    assertThat(inProcess.getStatus()).isEqualTo(ExamStatus.IN_PROCESS);
+    assertThat(cancelled.getCancellation()).get()
+        .satisfies(c -> assertThat(c.reason()).isEqualTo("Otro motivo"));
+  }
+
+  @Test
   void completedOrCancelledExamCannotBeCancelled() {
     var completed = examWithValidatedResult();
     completed.complete();

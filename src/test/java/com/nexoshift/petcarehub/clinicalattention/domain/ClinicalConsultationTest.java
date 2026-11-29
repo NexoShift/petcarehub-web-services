@@ -471,6 +471,8 @@ class ClinicalConsultationTest {
     assertThat(events).hasSize(1);
     assertThat(events.get(0).consultationId()).isEqualTo(CONSULTATION_ID);
     assertThat(events.get(0).reason()).isEqualTo("The owner did not come");
+    assertThat(events.get(0).petId()).isEqualTo(consultation.getPetId().petId());
+    assertThat(events.get(0).clinicId()).isEqualTo(consultation.getClinicId().clinicId());
     assertThat(events.get(0).cancelledAt()).isEqualTo(consultation.getCancellation().cancelledAt());
   }
 
