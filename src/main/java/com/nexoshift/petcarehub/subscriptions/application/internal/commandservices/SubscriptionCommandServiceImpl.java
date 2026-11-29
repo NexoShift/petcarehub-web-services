@@ -58,16 +58,68 @@ public class SubscriptionCommandServiceImpl
             throw new IncompatiblePlanException();
         }
 
-        if (subscriptionRepository.existsByAccountId(
-                command.accountId())) {
+        var existing = subscriptionRepository
+                .findByAccountIdForUpdate(command.accountId());
 
-            throw new SubscriptionAlreadyExistsException(
-                    command.accountId());
+        if (existing.isEmpty()) {
+
+            var subscription = new Subscription(command, plan);
+
+            return subscriptionRepository.save(subscription).getId();
         }
 
-        var subscription = new Subscription(command, plan);
+        var subscription = existing.get();
 
-        return subscriptionRepository.save(subscription).getId();
+        // Not paid yet: the account chose another plan before paying.
+        if (subscription.allowsPlanChangeBeforePayment()) {
+
+            if (!subscription.getPlan().getId().equals(plan.getId())) {
+
+                closeOpenCheckout(subscription);
+                subscription.changePlanBeforePayment(plan);
+            }
+
+            return subscriptionRepository.save(subscription).getId();
+        }
+
+        // The paid subscription ended: the account subscribes again.
+        if (subscription.allowsNewSubscription()) {
+
+            subscription.restart(plan);
+
+            return subscriptionRepository.save(subscription).getId();
+        }
+
+        // ACTIVE or PAST_DUE: the plan cannot be changed while it is being paid.
+        throw new SubscriptionAlreadyExistsException(
+                command.accountId());
+    }
+
+    /**
+     * The open checkout has the price of the old plan: it is expired in Stripe so nobody can
+     * pay it. If it was already paid, the plan cannot change any more (409).
+     */
+    private void closeOpenCheckout(Subscription subscription) {
+
+        var sessionId = subscription.getStripeCheckoutSessionId();
+
+        if (sessionId == null) {
+            return;
+        }
+
+        var session = paymentGateway.retrieveCheckoutSession(sessionId);
+
+        if (session == null) {
+            return;
+        }
+
+        if (session.isCompleted()) {
+            throw new CheckoutAlreadyCompletedException();
+        }
+
+        if (session.isOpen()) {
+            paymentGateway.expireCheckoutSession(sessionId);
+        }
     }
 
     @Override

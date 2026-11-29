@@ -2,6 +2,7 @@ package com.nexoshift.petcarehub.subscriptions.domain;
 
 import com.nexoshift.petcarehub.subscriptions.domain.exceptions.AiCreditLimitExceededException;
 import com.nexoshift.petcarehub.subscriptions.domain.exceptions.InvalidAiCreditReservationStateException;
+import com.nexoshift.petcarehub.subscriptions.domain.exceptions.InvalidSubscriptionStatusException;
 import com.nexoshift.petcarehub.subscriptions.domain.exceptions.PaymentSynchronizationException;
 import com.nexoshift.petcarehub.subscriptions.domain.exceptions.RegistrationLimitExceededException;
 import com.nexoshift.petcarehub.subscriptions.domain.model.aggregates.AiCreditPeriod;
@@ -96,6 +97,65 @@ class SubscriptionsDomainTest {
 
     assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.PAST_DUE);
     assertThat(subscription.isActive()).isFalse();
+  }
+
+  private static Plan ownerPremium() {
+    var plan = plan(PlanCode.PET_OWNER_PREMIUM, new PlanLimits(6, null, 4, 15));
+    ReflectionTestUtils.setField(plan, "id", 2L);
+    return plan;
+  }
+
+  @Test
+  @DisplayName("A subscription that was never paid can change its plan; the old checkout is forgotten")
+  void changesPlanBeforePayment() {
+    var subscription = pending(ownerBasic());
+    subscription.startCheckoutAttempt();
+    subscription.assignCheckoutSession("cs_1", "https://checkout.stripe.com/c/pay/cs_1",
+        Instant.now().plus(1, ChronoUnit.HOURS));
+
+    subscription.changePlanBeforePayment(ownerPremium());
+
+    assertThat(subscription.getPlan().getCode()).isEqualTo(PlanCode.PET_OWNER_PREMIUM);
+    assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.PENDING);
+    assertThat(subscription.getStripeCheckoutSessionId()).isNull();
+    assertThat(subscription.hasCheckoutAttempt()).isFalse();
+  }
+
+  @Test
+  @DisplayName("A paid subscription cannot change its plan before payment, nor restart while ACTIVE")
+  void paidSubscriptionKeepsItsPlan() {
+    var subscription = active(ownerBasic());
+
+    assertThat(subscription.allowsPlanChangeBeforePayment()).isFalse();
+    assertThat(subscription.allowsNewSubscription()).isFalse();
+    assertThatThrownBy(() -> subscription.changePlanBeforePayment(ownerPremium()))
+        .isInstanceOf(InvalidSubscriptionStatusException.class);
+    assertThatThrownBy(() -> subscription.restart(ownerPremium()))
+        .isInstanceOf(InvalidSubscriptionStatusException.class);
+  }
+
+  @Test
+  @DisplayName("A cancelled subscription restarts as PENDING with the new plan and no Stripe data")
+  void restartsAfterCancellation() {
+    var subscription = active(ownerBasic());
+    var start = Instant.now().minus(1, ChronoUnit.DAYS);
+    subscription.synchronizeBilling("cus_1", "sub_1", SubscriptionStatus.CANCELED,
+        start, start.plus(30, ChronoUnit.DAYS), false);
+    assertThat(subscription.allowsNewSubscription()).isTrue();
+
+    subscription.restart(ownerPremium());
+
+    assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.PENDING);
+    assertThat(subscription.getPlan().getCode()).isEqualTo(PlanCode.PET_OWNER_PREMIUM);
+    assertThat(subscription.getStripeSubscriptionId()).isNull();
+    assertThat(subscription.getStripeCustomerId()).isNull();
+    assertThat(subscription.getCurrentPeriodEnd()).isNull();
+    assertThat(subscription.isActive()).isFalse();
+
+    // The new payment binds a new Stripe customer and subscription.
+    subscription.synchronizeBilling("cus_2", "sub_2", SubscriptionStatus.ACTIVE,
+        Instant.now().minus(1, ChronoUnit.HOURS), Instant.now().plus(30, ChronoUnit.DAYS), false);
+    assertThat(subscription.isActive()).isTrue();
   }
 
   @Test

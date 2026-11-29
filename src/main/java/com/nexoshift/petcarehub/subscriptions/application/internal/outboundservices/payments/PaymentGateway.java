@@ -16,6 +16,14 @@ public interface PaymentGateway {
             String sessionId
     );
 
+    /**
+     * Closes an open checkout session so it can no longer be paid (for example, with the price
+     * of a plan the account no longer wants).
+     */
+    void expireCheckoutSession(
+            String sessionId
+    );
+
     void updateSubscriptionCancellation(
             String stripeSubscriptionId,
             boolean cancelAtPeriodEnd

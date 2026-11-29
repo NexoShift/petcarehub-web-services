@@ -61,13 +61,17 @@ public class PaymentWebhookCommandServiceImpl
             return;
         }
 
-        validateEvent(subscription, event);
-
         if (event.isCheckoutExpired()) {
+
+            // A checkout of a plan the account no longer wants (it changed the plan before
+            // paying) also expires: it only has to belong to this subscription.
+            validateSubscriptionOwner(subscription, event);
 
             handleCheckoutExpired(subscription, event);
 
         } else {
+
+            validateEvent(subscription, event);
 
             synchronizeSubscription(subscription, event);
         }
@@ -149,6 +153,17 @@ public class PaymentWebhookCommandServiceImpl
                     null,
                     event.checkoutExpiresAt()
             );
+        }
+    }
+
+    private void validateSubscriptionOwner(
+            Subscription subscription,
+            PaymentWebhookData event) {
+
+        if (!Objects.equals(subscription.getId(), event.subscriptionId())
+                || !Objects.equals(subscription.getAccountId(), event.accountId())) {
+
+            throw new PaymentSynchronizationException();
         }
     }
 
