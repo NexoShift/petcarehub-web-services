@@ -100,6 +100,85 @@ public class Subscription
         this.cancelAtPeriodEnd = false;
     }
 
+    /**
+     * True while the subscription was never paid: the account can still choose another plan.
+     */
+    public boolean allowsPlanChangeBeforePayment() {
+
+        return status == SubscriptionStatus.PENDING
+                && stripeSubscriptionId == null;
+    }
+
+    /**
+     * True when the paid subscription ended (cancelled or expired in Stripe): the account can
+     * subscribe again with the same or another plan.
+     */
+    public boolean allowsNewSubscription() {
+
+        return (status == SubscriptionStatus.CANCELED
+                || status == SubscriptionStatus.EXPIRED)
+                && !isActive();
+    }
+
+    /**
+     * Changes the plan of a subscription that was never paid. The open checkout (with the old
+     * price) must be closed in Stripe first; a new checkout is created for the new plan.
+     */
+    public void changePlanBeforePayment(Plan newPlan) {
+
+        if (!allowsPlanChangeBeforePayment()) {
+            throw new InvalidSubscriptionStatusException();
+        }
+
+        requireAvailable(newPlan);
+
+        this.plan = newPlan;
+        clearCheckout();
+    }
+
+    /**
+     * Starts the subscription again after it ended. It goes back to PENDING with the chosen
+     * plan and waits for a new payment; the old Stripe customer and subscription are forgotten,
+     * because the new checkout creates new ones.
+     */
+    public void restart(Plan newPlan) {
+
+        if (!allowsNewSubscription()) {
+            throw new InvalidSubscriptionStatusException();
+        }
+
+        requireAvailable(newPlan);
+
+        this.plan = newPlan;
+        this.status = SubscriptionStatus.PENDING;
+        this.stripeCustomerId = null;
+        this.stripeSubscriptionId = null;
+        this.currentPeriodStart = null;
+        this.currentPeriodEnd = null;
+        this.cancelAtPeriodEnd = false;
+        clearCheckout();
+    }
+
+    private void clearCheckout() {
+
+        this.stripeCheckoutSessionId = null;
+        this.stripeCheckoutUrl = null;
+        this.checkoutExpiresAt = null;
+        this.checkoutAttemptId = null;
+        this.checkoutAttemptStartedAt = null;
+    }
+
+    private static void requireAvailable(Plan newPlan) {
+
+        if (newPlan == null) {
+            throw new IllegalArgumentException("The new plan is required");
+        }
+
+        if (!newPlan.isActive()) {
+            throw new PlanNotAvailableException(newPlan.getId());
+        }
+    }
+
     public void assignCheckoutSession(
             String sessionId,
             String checkoutUrl,
