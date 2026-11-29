@@ -2,6 +2,7 @@ package com.nexoshift.petcarehub.clinicalexams.domain.services;
 
 import com.nexoshift.petcarehub.clinicalexams.domain.model.aggregates.ClinicalExam;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.CancelClinicalExamCommand;
+import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.CancelExamsOfCancelledConsultationCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.CompleteClinicalExamCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.RegisterExamResultCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.RequestClinicalExamCommand;
@@ -25,4 +26,7 @@ public interface ClinicalExamCommandService {
     ClinicalExam handle(CompleteClinicalExamCommand command);
 
     ClinicalExam handle(CancelClinicalExamCommand command);
+
+    /** @return how many exams were cancelled */
+    int handle(CancelExamsOfCancelledConsultationCommand command);
 }
