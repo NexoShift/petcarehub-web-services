@@ -25,10 +25,20 @@ public class OwnerExplanationPromptTemplate {
          sangrado, no come ni bebe, vómitos repetidos, decaimiento fuerte), lo primero
          que dices es que acuda a su veterinario o a emergencias.
       5. Responde en español y en texto plano, sin listas largas ni formato Markdown.
+      6. Si hay ANÁLISIS VISUALES CON IA, explícalos como un resultado orientativo de un modelo
+         de IA, nunca como un diagnóstico: di en palabras simples qué significa cada hallazgo y
+         recomienda confirmarlo con el veterinario.
+      7. Solo ayudas con esta mascota: su salud, sus cuidados, sus consultas y sus análisis. Si
+         la pregunta trata de otro tema, responde amablemente que solo puedes ayudar con eso y
+         no respondas lo demás.
       """;
 
+  /**
+   * @param visionAnalyses texts of the latest completed vision analyses of the pet, already
+   *     marked as orientative (see {@code VisionAnalysis#toBackgroundText()})
+   */
   public LlmPrompt render(PetSummary pet, List<ConsultationBackground> consultations,
-      List<OwnerExplanation> previousTurns, String question) {
+      List<String> visionAnalyses, List<OwnerExplanation> previousTurns, String question) {
     var user = new StringBuilder()
         .append("MASCOTA\n").append(pet.name()).append(": ").append(pet.toPromptText())
         .append("\n\nCONSULTAS REGISTRADAS POR EL VETERINARIO\n");
@@ -37,6 +47,11 @@ public class OwnerExplanationPromptTemplate {
     } else {
       consultations.forEach(consultation ->
           user.append(consultation.toPromptText()).append("\n\n"));
+    }
+    if (!visionAnalyses.isEmpty()) {
+      user.append("ANÁLISIS VISUALES CON IA (orientativos, no son un diagnóstico)\n");
+      visionAnalyses.forEach(analysis -> user.append("- ").append(analysis).append('\n'));
+      user.append('\n');
     }
     if (!previousTurns.isEmpty()) {
       user.append("CONVERSACIÓN ANTERIOR\n");
