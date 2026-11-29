@@ -135,6 +135,16 @@ class ClinicalConsultationCommandServiceImplTest {
   }
 
   @Test
+  @DisplayName("No consultation can be opened for a pet archived by its owner (409)")
+  void rejectsArchivedPet() {
+    profiles.withArchivedPet(PET_ID);
+
+    assertThatThrownBy(() -> service.handle(createCommand()))
+        .isInstanceOf(PetArchivedException.class);
+    assertThat(repository.size()).isEqualTo(0);
+  }
+
+  @Test
   @DisplayName("A pet with a CREATED consultation cannot get a second one (409)")
   void rejectsSecondConsultationWhileCreated() {
     createConsultation();
