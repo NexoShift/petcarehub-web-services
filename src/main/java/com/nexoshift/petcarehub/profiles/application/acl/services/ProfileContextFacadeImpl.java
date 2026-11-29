@@ -8,7 +8,10 @@ import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetCode;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.UserId;
 import com.nexoshift.petcarehub.profiles.infrastructure.persistence.jpa.repositories.*;
+import com.nexoshift.petcarehub.profiles.interfaces.acl.ClinicSnapshot;
+import com.nexoshift.petcarehub.profiles.interfaces.acl.PetOwnerSnapshot;
 import com.nexoshift.petcarehub.profiles.interfaces.acl.PetProfileSnapshot;
+import com.nexoshift.petcarehub.profiles.interfaces.acl.VeterinarianSnapshot;
 import com.nexoshift.petcarehub.profiles.interfaces.acl.ProfileContextFacade;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -97,6 +100,61 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
                         pet.getBreed(),
                         pet.getSex() == null ? null : pet.getSex().name(),
                         pet.getBirthDate()
+                ));
+    }
+
+    @Override
+    public Optional<PetOwnerSnapshot> fetchPetOwnerSnapshotByPetId(Long petId) {
+
+        if (petId == null || petId <= 0) {
+            return Optional.empty();
+        }
+
+        return petRepository.findById(petId)
+                .flatMap(pet -> petOwnerRepository.findById(pet.getOwnerId().ownerId()))
+                .map(owner -> new PetOwnerSnapshot(
+                        owner.getId(),
+                        owner.getFirstName(),
+                        owner.getLastName(),
+                        owner.getEmail(),
+                        owner.getPhoneNumber()
+                ));
+    }
+
+    @Override
+    public Optional<VeterinarianSnapshot> fetchVeterinarianSnapshotByUserId(Long userId) {
+
+        if (userId == null || userId <= 0) {
+            return Optional.empty();
+        }
+
+        return veterinarianRepository.findByUserId(new UserId(userId))
+                .map(veterinarian -> new VeterinarianSnapshot(
+                        veterinarian.getId(),
+                        userId,
+                        veterinarian.getClinicId() == null ? null
+                                : veterinarian.getClinicId().clinicId(),
+                        veterinarian.getFirstName(),
+                        veterinarian.getLastName(),
+                        veterinarian.getLicenseNumber(),
+                        veterinarian.getSpecialty()
+                ));
+    }
+
+    @Override
+    public Optional<ClinicSnapshot> fetchClinicSnapshot(Long clinicId) {
+
+        if (clinicId == null || clinicId <= 0) {
+            return Optional.empty();
+        }
+
+        return clinicRepository.findById(clinicId)
+                .map(clinic -> new ClinicSnapshot(
+                        clinic.getId(),
+                        clinic.getName(),
+                        clinic.getRuc(),
+                        clinic.getAddress(),
+                        clinic.getPhoneNumber()
                 ));
     }
 
