@@ -16,6 +16,8 @@ import static org.mockito.Mockito.when;
 import com.nexoshift.petcarehub.aiassistance.application.internal.access.PetAccessGuard;
 import com.nexoshift.petcarehub.aiassistance.application.internal.contextbuilders.ClinicalLlmContextBuilder;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalClinicalAttentionService;
+import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalReportProfilesService;
+import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalReportProfilesService.ReportProfiles;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalProfilesService;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalSubscriptionsService;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.llm.LlmCompletion;
@@ -24,6 +26,7 @@ import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservic
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.storage.FileStorageService;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.storage.StoredFile;
 import com.nexoshift.petcarehub.aiassistance.application.internal.prompts.SoapDraftPromptTemplate;
+import com.nexoshift.petcarehub.aiassistance.application.internal.reports.ClinicalReportDataBuilder;
 import com.nexoshift.petcarehub.aiassistance.domain.exceptions.AiProviderUnavailableException;
 import com.nexoshift.petcarehub.aiassistance.domain.exceptions.ClinicalAssistanceNotFoundException;
 import com.nexoshift.petcarehub.aiassistance.domain.model.aggregates.ClinicalAssistance;
@@ -54,6 +57,7 @@ class ClinicalAssistanceCommandServiceImplTest {
   @Mock LlmService llmService;
   @Mock ExternalSubscriptionsService subscriptionsService;
   @Mock ExternalProfilesService profilesService;
+  @Mock ExternalReportProfilesService reportProfilesService;
   @Mock ClinicalReportRenderer reportRenderer;
   @Mock FileStorageService fileStorageService;
   @Mock ExternalClinicalAttentionService clinicalAttentionService;
@@ -64,7 +68,8 @@ class ClinicalAssistanceCommandServiceImplTest {
   @BeforeEach
   void setUp() {
     service = new ClinicalAssistanceCommandServiceImpl(repository, contextBuilder,
-        new SoapDraftPromptTemplate(), llmService, subscriptionsService, profilesService,
+        new SoapDraftPromptTemplate(), llmService, subscriptionsService,
+        new ClinicalReportDataBuilder(profilesService, reportProfilesService),
         reportRenderer, fileStorageService, clinicalAttentionService, petAccessGuard);
     // Consultation 4 is the consultation IN_PROGRESS of pet 1.
     lenient().when(clinicalAttentionService.fetchPetIdByConsultationId(4L))
@@ -162,6 +167,8 @@ class ClinicalAssistanceCommandServiceImplTest {
     when(repository.findById(1L)).thenReturn(Optional.of(completedAssistance(10L)));
     when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     when(profilesService.fetchPetSummary(1L)).thenReturn(Optional.empty());
+    when(reportProfilesService.fetchReportProfiles(1L, VET_ID))
+        .thenReturn(new ReportProfiles(null, null, null));
     when(reportRenderer.render(any())).thenReturn(new byte[] {1, 2, 3});
     when(fileStorageService.store(any(), eq("application/pdf"), eq("reports")))
         .thenReturn(new StoredFile("reports/2026/11/a.pdf", "application/pdf", 3));
@@ -172,6 +179,8 @@ class ClinicalAssistanceCommandServiceImplTest {
     var draft = assistance.findDraft(10L);
     assertTrue(draft.hasReport());
     assertEquals("reports/2026/11/a.pdf", draft.getReport().storageKey());
+    verify(reportRenderer).render(argThat(data -> data.consultationId() == 4L
+        && data.soap().isStructured() && "s".equals(data.soap().subjective())));
   }
 
   @Test

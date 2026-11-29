@@ -42,6 +42,31 @@ public interface ProfileContextFacade {
     Optional<PetProfileSnapshot> fetchPetProfileSnapshot(Long petId);
 
     /**
+     * Retrieves the owner of a pet with contact data, for the clinical report.
+     * Not for LLM prompts.
+     *
+     * @param petId the pet identifier
+     * @return the owner snapshot, or empty if the pet or its owner does not exist
+     */
+    Optional<PetOwnerSnapshot> fetchPetOwnerSnapshotByPetId(Long petId);
+
+    /**
+     * Retrieves the veterinarian profile of an IAM user.
+     *
+     * @param userId the IAM user identifier
+     * @return the veterinarian snapshot, or empty if the user has no veterinarian profile
+     */
+    Optional<VeterinarianSnapshot> fetchVeterinarianSnapshotByUserId(Long userId);
+
+    /**
+     * Retrieves the public data of a clinic (name, RUC, address and phone).
+     *
+     * @param clinicId the clinic identifier
+     * @return the clinic snapshot, or empty if the clinic does not exist
+     */
+    Optional<ClinicSnapshot> fetchClinicSnapshot(Long clinicId);
+
+    /**
      * Retrieves the owner identifier of a pet.
      *
      * @param petId the pet identifier
