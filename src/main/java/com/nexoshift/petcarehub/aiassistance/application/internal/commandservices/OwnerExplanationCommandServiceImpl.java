@@ -1,10 +1,12 @@
 package com.nexoshift.petcarehub.aiassistance.application.internal.commandservices;
 
 import com.nexoshift.petcarehub.aiassistance.domain.model.aggregates.OwnerExplanation;
+import com.nexoshift.petcarehub.aiassistance.domain.model.aggregates.VisionAnalysis;
 import com.nexoshift.petcarehub.aiassistance.domain.model.commands.RequestOwnerExplanationCommand;
 import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.UserId;
 import com.nexoshift.petcarehub.aiassistance.domain.repositories.OwnerExplanationRepository;
+import com.nexoshift.petcarehub.aiassistance.domain.repositories.VisionAnalysisRepository;
 import com.nexoshift.petcarehub.aiassistance.domain.services.OwnerExplanationCommandService;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ConsultationBackground;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalClinicalAttentionService;
@@ -23,8 +25,10 @@ public class OwnerExplanationCommandServiceImpl implements OwnerExplanationComma
 
   private static final int MAX_CONSULTATIONS = 3;
   private static final int MAX_PREVIOUS_TURNS = 3;
+  private static final int MAX_VISION_ANALYSES = 3;
 
   private final OwnerExplanationRepository repository;
+  private final VisionAnalysisRepository visionAnalysisRepository;
   private final ExternalProfilesService profilesService;
   private final ExternalClinicalAttentionService clinicalAttentionService;
   private final ExternalSubscriptionsService subscriptionsService;
@@ -32,11 +36,13 @@ public class OwnerExplanationCommandServiceImpl implements OwnerExplanationComma
   private final LlmService llmService;
 
   public OwnerExplanationCommandServiceImpl(OwnerExplanationRepository repository,
+      VisionAnalysisRepository visionAnalysisRepository,
       ExternalProfilesService profilesService,
       ExternalClinicalAttentionService clinicalAttentionService,
       ExternalSubscriptionsService subscriptionsService,
       OwnerExplanationPromptTemplate promptTemplate, LlmService llmService) {
     this.repository = repository;
+    this.visionAnalysisRepository = visionAnalysisRepository;
     this.profilesService = profilesService;
     this.clinicalAttentionService = clinicalAttentionService;
     this.subscriptionsService = subscriptionsService;
@@ -53,6 +59,7 @@ public class OwnerExplanationCommandServiceImpl implements OwnerExplanationComma
       throw new ForbiddenException("You can only ask about your own pets");
     }
     var consultations = consultationsFor(command);
+    var visionAnalyses = latestVisionAnalyses(command.petId());
     var history = repository.findByPetIdAndOwnerIdOrderByIdAsc(
         new PetId(command.petId()), new UserId(command.ownerUserId()));
     var previousTurns = history.subList(Math.max(0, history.size() - MAX_PREVIOUS_TURNS),
@@ -62,7 +69,8 @@ public class OwnerExplanationCommandServiceImpl implements OwnerExplanationComma
     var reservationId = subscriptionsService.reserveLlmCredit(command.ownerUserId());
     try {
       var answer = llmService.answerOwnerQuestion(
-          promptTemplate.render(pet, consultations, previousTurns, command.question()));
+          promptTemplate.render(pet, consultations, visionAnalyses, previousTurns,
+              command.question()));
       var explanation =
           repository.save(new OwnerExplanation(command, answer.text(), answer.model()));
       subscriptionsService.confirmCredit(reservationId);
@@ -71,6 +79,18 @@ public class OwnerExplanationCommandServiceImpl implements OwnerExplanationComma
       subscriptionsService.releaseCredit(reservationId);
       throw exception;
     }
+  }
+
+  /**
+   * The latest completed vision analyses of the pet, the owner's scans and the ones of the
+   * veterinarians. Only probable findings are sent, marked as orientative.
+   */
+  private List<String> latestVisionAnalyses(Long petId) {
+    return visionAnalysisRepository.findByPetIdOrderByIdDesc(new PetId(petId)).stream()
+        .filter(VisionAnalysis::isCompleted)
+        .limit(MAX_VISION_ANALYSES)
+        .map(VisionAnalysis::toBackgroundText)
+        .toList();
   }
 
   /** The referenced consultation, or the latest ones of the pet. Never another pet's data. */

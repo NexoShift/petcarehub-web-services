@@ -21,8 +21,17 @@ import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservic
 import com.nexoshift.petcarehub.aiassistance.application.internal.prompts.OwnerExplanationPromptTemplate;
 import com.nexoshift.petcarehub.aiassistance.domain.exceptions.AiProviderUnavailableException;
 import com.nexoshift.petcarehub.aiassistance.domain.model.aggregates.OwnerExplanation;
+import com.nexoshift.petcarehub.aiassistance.domain.model.aggregates.VisionAnalysis;
+import com.nexoshift.petcarehub.aiassistance.domain.model.commands.RequestVisionAnalysisCommand;
+import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.BoundingBox;
+import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.ConfidenceScore;
+import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.ImageReference;
+import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.ImageType;
+import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.PetId;
+import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.RequesterRole;
 import com.nexoshift.petcarehub.aiassistance.domain.model.commands.RequestOwnerExplanationCommand;
 import com.nexoshift.petcarehub.aiassistance.domain.repositories.OwnerExplanationRepository;
+import com.nexoshift.petcarehub.aiassistance.domain.repositories.VisionAnalysisRepository;
 import com.nexoshift.petcarehub.shared.domain.exceptions.BadRequestException;
 import com.nexoshift.petcarehub.shared.domain.exceptions.ForbiddenException;
 import com.nexoshift.petcarehub.shared.domain.exceptions.NotFoundException;
@@ -47,6 +56,7 @@ class OwnerExplanationCommandServiceImplTest {
       new PetSummary(1L, "Rocky", "Perro", "Bulldog", "macho", 38, "atigrado");
 
   @Mock OwnerExplanationRepository repository;
+  @Mock VisionAnalysisRepository visionAnalysisRepository;
   @Mock ExternalProfilesService profilesService;
   @Mock ExternalClinicalAttentionService clinicalAttentionService;
   @Mock ExternalSubscriptionsService subscriptionsService;
@@ -56,7 +66,8 @@ class OwnerExplanationCommandServiceImplTest {
 
   @BeforeEach
   void setUp() {
-    service = new OwnerExplanationCommandServiceImpl(repository, profilesService,
+    service = new OwnerExplanationCommandServiceImpl(repository, visionAnalysisRepository,
+        profilesService,
         clinicalAttentionService, subscriptionsService, new OwnerExplanationPromptTemplate(),
         llmService);
     when(profilesService.fetchPetSummary(1L)).thenReturn(Optional.of(ROCKY));
@@ -87,6 +98,39 @@ class OwnerExplanationCommandServiceImplTest {
     var prompt = sentPrompt().userMessage();
     assertTrue(prompt.contains("Diagnóstico 2"));
     assertFalse(prompt.contains("Diagnóstico 1"));
+  }
+
+  private static VisionAnalysis skinAnalysis(String label, double confidence, boolean completed) {
+    var analysis = new VisionAnalysis(new RequestVisionAnalysisCommand(null, 1L, 9L,
+        RequesterRole.PET_OWNER, ImageType.SKIN, new byte[] {1}, "image/png"),
+        new ImageReference("vision/foto.png", "image/png", 1L));
+    analysis.startProcessing();
+    analysis.recordFinding(label, new ConfidenceScore(confidence),
+        new BoundingBox(0.3, 0.25, 0.35, 0.3), 0.5);
+    if (completed) {
+      analysis.complete("skin-model/1");
+    } else {
+      analysis.fail("timeout");
+    }
+    return analysis;
+  }
+
+  @Test
+  void sendsTheLatestCompletedVisionAnalysesOfThePet() {
+    when(visionAnalysisRepository.findByPetIdOrderByIdDesc(new PetId(1L))).thenReturn(List.of(
+        skinAnalysis("demodicosis", 0.81, true), skinAnalysis("micosis", 0.9, false),
+        skinAnalysis("dermatitis", 0.7, true), skinAnalysis("sarna", 0.6, true),
+        skinAnalysis("alopecia", 0.55, true)));
+
+    service.handle(new RequestOwnerExplanationCommand(1L, null, 9L, "¿Qué salió en mi escaneo?"));
+
+    var prompt = sentPrompt().userMessage();
+    assertTrue(prompt.contains("ANÁLISIS VISUALES CON IA"));
+    assertTrue(prompt.contains("demodicosis (81 %)"));
+    assertTrue(prompt.contains("Resultado orientativo de un modelo de IA"));
+    assertFalse(prompt.contains("micosis"));
+    assertTrue(prompt.contains("sarna"));
+    assertFalse(prompt.contains("alopecia"));
   }
 
   @Test
