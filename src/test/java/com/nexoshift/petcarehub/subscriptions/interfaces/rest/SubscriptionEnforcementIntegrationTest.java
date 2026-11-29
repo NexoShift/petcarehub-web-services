@@ -170,6 +170,38 @@ class SubscriptionEnforcementIntegrationTest {
   }
 
   @Test
+  @DisplayName("A deactivated veterinarian frees the seat; activating them again needs a free seat (409)")
+  void deactivatedVeterinarianFreesTheSeat() throws Exception {
+    var holder = api.signUpAndSignIn("CLINIC");
+    api.activateSubscription(holder, "CLINIC_BASIC");
+    var clinicId = clinicProfile(holder);
+    var leaving = registerVeterinarian(holder, clinicId).number("userId");
+    for (int i = 0; i < 3; i++) {
+      assertThat(registerVeterinarian(holder, clinicId).status()).isEqualTo(201);
+    }
+
+    var deactivated = api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/deactivate",
+        holder.token(), null);
+    assertThat(deactivated.status()).as(deactivated.body()).isEqualTo(200);
+    var replacement = registerVeterinarian(holder, clinicId);
+    assertThat(replacement.status()).as(replacement.body()).isEqualTo(201);
+
+    // The four seats are taken again, so the old veterinarian cannot come back.
+    var back = api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/activate",
+        holder.token(), null);
+    assertThat(back.status()).as(back.body()).isEqualTo(409);
+
+    var replacementUser = replacement.number("userId");
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/users/" + replacementUser + "/deactivate",
+        holder.token(), null).status()).isEqualTo(200);
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/activate",
+        holder.token(), null).status()).isEqualTo(200);
+    // Activating a user that is already active does not count a seat twice.
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/activate",
+        holder.token(), null).status()).isEqualTo(200);
+  }
+
+  @Test
   @DisplayName("Each answer of the owner chat spends one LLM credit of the owner's plan")
   void ownerChatSpendsOneLlmCredit() throws Exception {
     var owner = api.ownerWithPet();
