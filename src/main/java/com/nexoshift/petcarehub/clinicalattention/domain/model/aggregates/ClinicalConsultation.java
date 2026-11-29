@@ -282,8 +282,8 @@ public class ClinicalConsultation extends AuditableAbstractAggregateRoot<Clinica
     var detail = new CancellationDetail(reason, Instant.now());
     this.cancellation = detail;
     this.status = ConsultationStatus.CANCELLED;
-    registerEvent(new ClinicalConsultationCancelledEvent(
-            getId(), detail.reason(), detail.cancelledAt()));
+    registerEvent(new ClinicalConsultationCancelledEvent(getId(), petId.petId(),
+            clinicId.clinicId(), detail.reason(), detail.cancelledAt()));
   }
 
   public boolean isInProgress() {
