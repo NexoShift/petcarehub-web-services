@@ -18,6 +18,9 @@ public interface ExternalProfilesService {
 
   boolean existsPet(PetId petId);
 
+  /** The pet exists and its owner has not archived it. */
+  boolean isPetActive(PetId petId);
+
   /** Id del perfil de veterinario del usuario de IAM. Empty when the user is not a veterinarian. */
   Optional<VeterinarianId> fetchVeterinarianIdByUserId(Long userId);
 

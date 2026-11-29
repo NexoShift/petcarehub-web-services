@@ -2,6 +2,7 @@ package com.nexoshift.petcarehub.clinicalattention.application.internal.commands
 
 import com.nexoshift.petcarehub.clinicalattention.application.internal.outboundservices.acl.ExternalProfilesService;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.ClinicalConsultationNotFoundException;
+import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetArchivedException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetHasOpenConsultationException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotPatientOfClinicException;
@@ -53,6 +54,10 @@ public class ClinicalConsultationCommandServiceImpl implements ClinicalConsultat
     var petId = new PetId(command.petId());
     if (!externalProfilesService.existsPet(petId)) {
       throw new PetNotFoundException(command.petId());
+    }
+    //    y no está archivada por su dueño (409)
+    if (!externalProfilesService.isPetActive(petId)) {
+      throw new PetArchivedException(command.petId());
     }
     // 2) el usuario del token tiene perfil de veterinario (403). Se guarda el id del PERFIL,
     //    no el userId de IAM.
