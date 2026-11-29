@@ -150,6 +150,29 @@ public class StripePaymentGateway implements PaymentGateway {
         }
     }
 
+    @Override
+    public void expireCheckoutSession(
+            String sessionId) {
+
+        try {
+
+            createStripeClient()
+                    .v1()
+                    .checkout()
+                    .sessions()
+                    .expire(sessionId);
+
+        } catch (StripeException exception) {
+
+            log.error(
+                    "Stripe checkout expiration failed. Request: {}",
+                    exception.getRequestId()
+            );
+
+            throw new CheckoutUnavailableException(exception);
+        }
+    }
+
     private StripeClient createStripeClient() {
 
         String secretKey = properties.getSecretKey();

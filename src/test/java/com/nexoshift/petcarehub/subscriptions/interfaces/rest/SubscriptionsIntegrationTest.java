@@ -96,10 +96,23 @@ class SubscriptionsIntegrationTest {
   }
 
   @Test
-  @DisplayName("An account can only have one subscription")
+  @DisplayName("An account has one subscription: before paying, subscribing again changes its plan")
   void subscribeTwice() throws Exception {
     var clinic = api.signUpAndSignIn("CLINIC");
-    subscriptions.subscribe(clinic, "CLINIC_BASIC");
+    var first = subscriptions.subscribe(clinic, "CLINIC_BASIC");
+
+    var changed = subscriptions.subscribe(clinic, "CLINIC_PREMIUM");
+
+    assertThat(changed.status()).as(changed.body()).isEqualTo(201);
+    assertThat(changed.number("id")).isEqualTo(first.number("id"));
+    assertThat(changed.text("planCode")).isEqualTo("CLINIC_PREMIUM");
+  }
+
+  @Test
+  @DisplayName("An ACTIVE subscription cannot be replaced by subscribing again (409)")
+  void activeSubscriptionCannotBeReplaced() throws Exception {
+    var clinic = api.signUpAndSignIn("CLINIC");
+    subscriptions.activate(clinic, "CLINIC_BASIC");
 
     assertThat(subscriptions.subscribe(clinic, "CLINIC_PREMIUM").status()).isEqualTo(409);
   }

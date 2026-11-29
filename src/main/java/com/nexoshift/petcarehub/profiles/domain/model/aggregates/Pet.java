@@ -1,14 +1,18 @@
 package com.nexoshift.petcarehub.profiles.domain.model.aggregates;
 
+import com.nexoshift.petcarehub.profiles.domain.exceptions.PetArchivedException;
 import com.nexoshift.petcarehub.profiles.domain.model.commands.CreatePetCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.OwnerId;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetCode;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetSex;
+import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetStatus;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.Species;
+import com.nexoshift.petcarehub.shared.domain.exceptions.ConflictException;
 import com.nexoshift.petcarehub.shared.domain.model.aggregates.AuditableAbstractAggregateRoot;
 import jakarta.persistence.*;
 import lombok.Getter;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Getter
@@ -44,6 +48,13 @@ public class Pet extends AuditableAbstractAggregateRoot<Pet> {
     )
     private PetCode petCode;
 
+    /** Null in pets created before 2.1.0: they are active. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private PetStatus status;
+
+    private Instant archivedAt;
+
     protected Pet(){
         super();
     }
@@ -74,9 +85,38 @@ public class Pet extends AuditableAbstractAggregateRoot<Pet> {
         this.sex = command.sex();
         this.profileImageKey = command.profileImageKey();
         this.petCode = PetCode.generate();
+        this.status = PetStatus.ACTIVE;
+    }
+
+    /** Archives the pet. Its data and history are kept, nothing is deleted. */
+    public void archive() {
+        if (isArchived()) {
+            throw new ConflictException("The pet is already archived");
+        }
+        this.status = PetStatus.ARCHIVED;
+        this.archivedAt = Instant.now();
+    }
+
+    /** Restores an archived pet. The caller checks the plan limit first. */
+    public void restore() {
+        if (!isArchived()) {
+            throw new ConflictException("The pet is not archived");
+        }
+        this.status = PetStatus.ACTIVE;
+        this.archivedAt = null;
+    }
+
+    public boolean isArchived() {
+        return status == PetStatus.ARCHIVED;
+    }
+
+    /** ACTIVE also for the pets created before 2.1.0, which have no status saved. */
+    public PetStatus getStatus() {
+        return status == null ? PetStatus.ACTIVE : status;
     }
 
     public void updateProfile(String name, Species species, String breed, LocalDate birthDate, PetSex sex){
+        ensureActive();
         validateName(name);
 
         if(species == null){
@@ -94,8 +134,15 @@ public class Pet extends AuditableAbstractAggregateRoot<Pet> {
     }
 
     public void updateProfileImage(String profileImageKey){
+        ensureActive();
 
         this.profileImageKey = profileImageKey;
+    }
+
+    private void ensureActive() {
+        if (isArchived()) {
+            throw new PetArchivedException(getId());
+        }
     }
 
     private static void validateName(String name){

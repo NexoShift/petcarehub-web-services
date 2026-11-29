@@ -1,5 +1,6 @@
 package com.nexoshift.petcarehub.profiles.application.acl.services;
 
+import com.nexoshift.petcarehub.profiles.application.internal.seats.VeterinarianSeatService;
 import com.nexoshift.petcarehub.profiles.domain.model.aggregates.Veterinarian;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.profiles.domain.services.HistoryAccessGrantQueryService;
@@ -7,7 +8,10 @@ import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetCode;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.UserId;
 import com.nexoshift.petcarehub.profiles.infrastructure.persistence.jpa.repositories.*;
+import com.nexoshift.petcarehub.profiles.interfaces.acl.ClinicSnapshot;
+import com.nexoshift.petcarehub.profiles.interfaces.acl.PetOwnerSnapshot;
 import com.nexoshift.petcarehub.profiles.interfaces.acl.PetProfileSnapshot;
+import com.nexoshift.petcarehub.profiles.interfaces.acl.VeterinarianSnapshot;
 import com.nexoshift.petcarehub.profiles.interfaces.acl.ProfileContextFacade;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +33,7 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
     private final VeterinarianRepository veterinarianRepository;
     private final ClinicPatientRepository clinicPatientRepository;
     private final HistoryAccessGrantQueryService historyAccessGrantQueryService;
+    private final VeterinarianSeatService veterinarianSeatService;
 
     /**
      * Constructs the profile context facade.
@@ -46,7 +51,8 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
             ClinicRepository clinicRepository,
             VeterinarianRepository veterinarianRepository,
             ClinicPatientRepository clinicPatientRepository,
-            HistoryAccessGrantQueryService historyAccessGrantQueryService) {
+            HistoryAccessGrantQueryService historyAccessGrantQueryService,
+            VeterinarianSeatService veterinarianSeatService) {
 
         this.petRepository = petRepository;
         this.petOwnerRepository = petOwnerRepository;
@@ -54,6 +60,7 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
         this.veterinarianRepository = veterinarianRepository;
         this.clinicPatientRepository = clinicPatientRepository;
         this.historyAccessGrantQueryService = historyAccessGrantQueryService;
+        this.veterinarianSeatService = veterinarianSeatService;
     }
 
     @Override
@@ -61,6 +68,21 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
 
         return petId != null && petId > 0
                 && petRepository.existsById(petId);
+    }
+
+    @Override
+    public void ensureVeterinarianSeatForReactivation(Long userId) {
+
+        if (userId != null && userId > 0) {
+            veterinarianSeatService.ensureSeatForReactivation(userId);
+        }
+    }
+
+    @Override
+    public boolean isPetActive(Long petId) {
+
+        return petId != null && petId > 0
+                && petRepository.findById(petId).map(pet -> !pet.isArchived()).orElse(false);
     }
 
     @Override
@@ -78,6 +100,61 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
                         pet.getBreed(),
                         pet.getSex() == null ? null : pet.getSex().name(),
                         pet.getBirthDate()
+                ));
+    }
+
+    @Override
+    public Optional<PetOwnerSnapshot> fetchPetOwnerSnapshotByPetId(Long petId) {
+
+        if (petId == null || petId <= 0) {
+            return Optional.empty();
+        }
+
+        return petRepository.findById(petId)
+                .flatMap(pet -> petOwnerRepository.findById(pet.getOwnerId().ownerId()))
+                .map(owner -> new PetOwnerSnapshot(
+                        owner.getId(),
+                        owner.getFirstName(),
+                        owner.getLastName(),
+                        owner.getEmail(),
+                        owner.getPhoneNumber()
+                ));
+    }
+
+    @Override
+    public Optional<VeterinarianSnapshot> fetchVeterinarianSnapshotByUserId(Long userId) {
+
+        if (userId == null || userId <= 0) {
+            return Optional.empty();
+        }
+
+        return veterinarianRepository.findByUserId(new UserId(userId))
+                .map(veterinarian -> new VeterinarianSnapshot(
+                        veterinarian.getId(),
+                        userId,
+                        veterinarian.getClinicId() == null ? null
+                                : veterinarian.getClinicId().clinicId(),
+                        veterinarian.getFirstName(),
+                        veterinarian.getLastName(),
+                        veterinarian.getLicenseNumber(),
+                        veterinarian.getSpecialty()
+                ));
+    }
+
+    @Override
+    public Optional<ClinicSnapshot> fetchClinicSnapshot(Long clinicId) {
+
+        if (clinicId == null || clinicId <= 0) {
+            return Optional.empty();
+        }
+
+        return clinicRepository.findById(clinicId)
+                .map(clinic -> new ClinicSnapshot(
+                        clinic.getId(),
+                        clinic.getName(),
+                        clinic.getRuc(),
+                        clinic.getAddress(),
+                        clinic.getPhoneNumber()
                 ));
     }
 

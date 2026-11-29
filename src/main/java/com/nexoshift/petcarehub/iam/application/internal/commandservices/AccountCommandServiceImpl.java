@@ -1,5 +1,6 @@
 package com.nexoshift.petcarehub.iam.application.internal.commandservices;
 
+import com.nexoshift.petcarehub.iam.application.internal.outboundservices.acl.ExternalProfilesService;
 import com.nexoshift.petcarehub.iam.application.internal.outboundservices.hashing.HashingService;
 import com.nexoshift.petcarehub.iam.application.internal.outboundservices.identity.ExternalIdentityVerifier;
 import com.nexoshift.petcarehub.iam.application.internal.outboundservices.tokens.TokenService;
@@ -26,6 +27,7 @@ import com.nexoshift.petcarehub.iam.domain.model.valueobjects.EmailAddress;
 import com.nexoshift.petcarehub.iam.domain.model.valueobjects.GoogleSession;
 import com.nexoshift.petcarehub.iam.domain.model.valueobjects.PasswordHash;
 import com.nexoshift.petcarehub.iam.domain.model.valueobjects.Roles;
+import com.nexoshift.petcarehub.iam.domain.model.valueobjects.UserStatus;
 import com.nexoshift.petcarehub.iam.domain.repositories.AccountRepository;
 import com.nexoshift.petcarehub.iam.domain.repositories.RoleRepository;
 import com.nexoshift.petcarehub.iam.domain.repositories.UserRepository;
@@ -46,17 +48,20 @@ public class AccountCommandServiceImpl implements AccountCommandService {
   private final HashingService hashingService;
   private final TokenService tokenService;
   private final ExternalIdentityVerifier identityVerifier;
+  private final ExternalProfilesService externalProfilesService;
 
   public AccountCommandServiceImpl(AccountRepository accountRepository,
                                    UserRepository userRepository, RoleRepository roleRepository,
                                    HashingService hashingService, TokenService tokenService,
-                                   ExternalIdentityVerifier identityVerifier) {
+                                   ExternalIdentityVerifier identityVerifier,
+                                   ExternalProfilesService externalProfilesService) {
     this.accountRepository = accountRepository;
     this.userRepository = userRepository;
     this.roleRepository = roleRepository;
     this.hashingService = hashingService;
     this.tokenService = tokenService;
     this.identityVerifier = identityVerifier;
+    this.externalProfilesService = externalProfilesService;
   }
 
   @Override
@@ -145,6 +150,12 @@ public class AccountCommandServiceImpl implements AccountCommandService {
   @Transactional
   public Optional<User> handle(ActivateUserCommand command) {
     var account = accountManagedBy(command.requesterUserId(), command.userId());
+    // An inactive veterinarian frees a seat of the clinic plan; taking it back needs a free one.
+    var target = userRepository.findById(command.userId())
+            .orElseThrow(() -> new UserNotFoundException(command.userId()));
+    if (target.getStatus() == UserStatus.INACTIVE) {
+      externalProfilesService.ensureVeterinarianSeatForReactivation(command.userId());
+    }
     var user = account.activateUser(command.userId());
     accountRepository.save(account);
     return Optional.of(user);

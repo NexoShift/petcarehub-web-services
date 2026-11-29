@@ -122,6 +122,29 @@ class SubscriptionEnforcementIntegrationTest {
   }
 
   @Test
+  @DisplayName("An archived pet frees its place in the plan; restoring it checks the limit again")
+  void archivedPetFreesThePlan() throws Exception {
+    var owner = api.signUpAndSignIn("PET_OWNER");
+    api.activateSubscription(owner, "PET_OWNER_BASIC");
+    var petOwnerId = petOwnerProfile(owner);
+    var mishi = registerPet(owner, petOwnerId, "Mishi").number("id");
+    assertThat(registerPet(owner, petOwnerId, "Tom").status()).isEqualTo(201);
+
+    var archived = api.send(HttpMethod.PUT, "/api/v1/pets/" + mishi + "/archive",
+        owner.token(), null);
+    assertThat(archived.status()).as(archived.body()).isEqualTo(200);
+    assertThat(archived.text("status")).isEqualTo("ARCHIVED");
+    assertThat(registerPet(owner, petOwnerId, "Garfield").status()).isEqualTo(201);
+
+    // Two active pets again: restoring the third one passes the limit of the basic plan.
+    var restore = api.send(HttpMethod.PUT, "/api/v1/pets/" + mishi + "/restore",
+        owner.token(), null);
+    assertThat(restore.status()).as(restore.body()).isEqualTo(409);
+    assertThat(api.send(HttpMethod.GET, "/api/v1/pets/" + mishi, owner.token(), null)
+        .text("status")).isEqualTo("ARCHIVED");
+  }
+
+  @Test
   @DisplayName("Without an active subscription the clinic cannot register veterinarians (403)")
   void veterinarianWithoutSubscription() throws Exception {
     var holder = api.signUpAndSignIn("CLINIC");
@@ -144,6 +167,38 @@ class SubscriptionEnforcementIntegrationTest {
     var fifth = registerVeterinarian(holder, clinicId);
 
     assertThat(fifth.status()).as(fifth.body()).isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("A deactivated veterinarian frees the seat; activating them again needs a free seat (409)")
+  void deactivatedVeterinarianFreesTheSeat() throws Exception {
+    var holder = api.signUpAndSignIn("CLINIC");
+    api.activateSubscription(holder, "CLINIC_BASIC");
+    var clinicId = clinicProfile(holder);
+    var leaving = registerVeterinarian(holder, clinicId).number("userId");
+    for (int i = 0; i < 3; i++) {
+      assertThat(registerVeterinarian(holder, clinicId).status()).isEqualTo(201);
+    }
+
+    var deactivated = api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/deactivate",
+        holder.token(), null);
+    assertThat(deactivated.status()).as(deactivated.body()).isEqualTo(200);
+    var replacement = registerVeterinarian(holder, clinicId);
+    assertThat(replacement.status()).as(replacement.body()).isEqualTo(201);
+
+    // The four seats are taken again, so the old veterinarian cannot come back.
+    var back = api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/activate",
+        holder.token(), null);
+    assertThat(back.status()).as(back.body()).isEqualTo(409);
+
+    var replacementUser = replacement.number("userId");
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/users/" + replacementUser + "/deactivate",
+        holder.token(), null).status()).isEqualTo(200);
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/activate",
+        holder.token(), null).status()).isEqualTo(200);
+    // Activating a user that is already active does not count a seat twice.
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/users/" + leaving + "/activate",
+        holder.token(), null).status()).isEqualTo(200);
   }
 
   @Test

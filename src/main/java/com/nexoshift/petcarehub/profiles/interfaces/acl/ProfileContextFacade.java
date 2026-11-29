@@ -16,12 +16,55 @@ public interface ProfileContextFacade {
     boolean existsPet(Long petId);
 
     /**
+     * Checks whether a pet exists and is not archived. New consultations and patient
+     * registrations need an active pet; the history of an archived pet can still be read.
+     *
+     * @param petId the pet identifier
+     * @return true if the pet exists and is active
+     */
+    boolean isPetActive(Long petId);
+
+    /**
+     * Called by IAM before an inactive member is activated again: if the user has a
+     * veterinarian profile, the clinic plan must have a free seat (403 without an active
+     * subscription, 409 when every seat is taken).
+     *
+     * @param userId the IAM user identifier
+     */
+    void ensureVeterinarianSeatForReactivation(Long userId);
+
+    /**
      * Retrieves the basic profile of a pet (name, species, breed, sex and birth date).
      *
      * @param petId the pet identifier
      * @return the pet snapshot, or empty if the pet does not exist
      */
     Optional<PetProfileSnapshot> fetchPetProfileSnapshot(Long petId);
+
+    /**
+     * Retrieves the owner of a pet with contact data, for the clinical report.
+     * Not for LLM prompts.
+     *
+     * @param petId the pet identifier
+     * @return the owner snapshot, or empty if the pet or its owner does not exist
+     */
+    Optional<PetOwnerSnapshot> fetchPetOwnerSnapshotByPetId(Long petId);
+
+    /**
+     * Retrieves the veterinarian profile of an IAM user.
+     *
+     * @param userId the IAM user identifier
+     * @return the veterinarian snapshot, or empty if the user has no veterinarian profile
+     */
+    Optional<VeterinarianSnapshot> fetchVeterinarianSnapshotByUserId(Long userId);
+
+    /**
+     * Retrieves the public data of a clinic (name, RUC, address and phone).
+     *
+     * @param clinicId the clinic identifier
+     * @return the clinic snapshot, or empty if the clinic does not exist
+     */
+    Optional<ClinicSnapshot> fetchClinicSnapshot(Long clinicId);
 
     /**
      * Retrieves the owner identifier of a pet.

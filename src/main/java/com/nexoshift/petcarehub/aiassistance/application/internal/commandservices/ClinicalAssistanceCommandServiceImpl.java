@@ -3,14 +3,12 @@ package com.nexoshift.petcarehub.aiassistance.application.internal.commandservic
 import com.nexoshift.petcarehub.aiassistance.application.internal.access.PetAccessGuard;
 import com.nexoshift.petcarehub.aiassistance.application.internal.contextbuilders.ClinicalLlmContextBuilder;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalClinicalAttentionService;
-import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalProfilesService;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.ExternalSubscriptionsService;
-import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.acl.PetSummary;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.llm.LlmService;
-import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.reports.ClinicalReportData;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.reports.ClinicalReportRenderer;
 import com.nexoshift.petcarehub.aiassistance.application.internal.outboundservices.storage.FileStorageService;
 import com.nexoshift.petcarehub.aiassistance.application.internal.prompts.SoapDraftPromptTemplate;
+import com.nexoshift.petcarehub.aiassistance.application.internal.reports.ClinicalReportDataBuilder;
 import com.nexoshift.petcarehub.aiassistance.domain.exceptions.AiProviderUnavailableException;
 import com.nexoshift.petcarehub.aiassistance.domain.exceptions.ClinicalAssistanceNotFoundException;
 import com.nexoshift.petcarehub.aiassistance.domain.model.aggregates.ClinicalAssistance;
@@ -19,7 +17,6 @@ import com.nexoshift.petcarehub.aiassistance.domain.model.commands.RegenerateCli
 import com.nexoshift.petcarehub.aiassistance.domain.model.commands.RequestClinicalAssistanceCommand;
 import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.ClinicalLlmContext;
 import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.DocumentReference;
-import com.nexoshift.petcarehub.aiassistance.domain.model.valueobjects.DraftDecision;
 import com.nexoshift.petcarehub.aiassistance.domain.repositories.ClinicalAssistanceRepository;
 import com.nexoshift.petcarehub.aiassistance.domain.services.ClinicalAssistanceCommandService;
 import com.nexoshift.petcarehub.shared.domain.exceptions.BadRequestException;
@@ -44,7 +41,7 @@ public class ClinicalAssistanceCommandServiceImpl implements ClinicalAssistanceC
   private final SoapDraftPromptTemplate promptTemplate;
   private final LlmService llmService;
   private final ExternalSubscriptionsService subscriptionsService;
-  private final ExternalProfilesService profilesService;
+  private final ClinicalReportDataBuilder reportDataBuilder;
   private final ClinicalReportRenderer reportRenderer;
   private final FileStorageService fileStorageService;
   private final ExternalClinicalAttentionService clinicalAttentionService;
@@ -53,7 +50,7 @@ public class ClinicalAssistanceCommandServiceImpl implements ClinicalAssistanceC
   public ClinicalAssistanceCommandServiceImpl(ClinicalAssistanceRepository repository,
       ClinicalLlmContextBuilder contextBuilder, SoapDraftPromptTemplate promptTemplate,
       LlmService llmService, ExternalSubscriptionsService subscriptionsService,
-      ExternalProfilesService profilesService, ClinicalReportRenderer reportRenderer,
+      ClinicalReportDataBuilder reportDataBuilder, ClinicalReportRenderer reportRenderer,
       FileStorageService fileStorageService,
       ExternalClinicalAttentionService clinicalAttentionService, PetAccessGuard petAccessGuard) {
     this.repository = repository;
@@ -61,7 +58,7 @@ public class ClinicalAssistanceCommandServiceImpl implements ClinicalAssistanceC
     this.promptTemplate = promptTemplate;
     this.llmService = llmService;
     this.subscriptionsService = subscriptionsService;
-    this.profilesService = profilesService;
+    this.reportDataBuilder = reportDataBuilder;
     this.reportRenderer = reportRenderer;
     this.fileStorageService = fileStorageService;
     this.clinicalAttentionService = clinicalAttentionService;
@@ -106,12 +103,8 @@ public class ClinicalAssistanceCommandServiceImpl implements ClinicalAssistanceC
     var draft = assistance.decideOnDraft(command.draftId(), command.veterinarianId(),
         command.decision(), command.editedText());
     if (command.decision().isConfirmed()) {
-      var patient = profilesService.fetchPetSummary(assistance.getPetId())
-          .map(PetSummary::toPromptText)
-          .orElse("Paciente " + assistance.getPetId());
-      var pdf = reportRenderer.render(new ClinicalReportData(assistance.getConsultationId(),
-          patient, assistance.getCurrentReason(), LocalDate.now(LIMA), draft.finalText(),
-          command.decision() == DraftDecision.EDITED, draft.getModel()));
+      var pdf = reportRenderer.render(reportDataBuilder.build(assistance, draft,
+          command.decision(), LocalDate.now(LIMA)));
       var stored = fileStorageService.store(pdf, PDF, REPORTS_FOLDER);
       assistance.attachReportToDraft(command.draftId(), new DocumentReference(
           stored.storageKey(), stored.contentType(), stored.sizeBytes()));

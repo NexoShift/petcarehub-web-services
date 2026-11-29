@@ -13,6 +13,9 @@ public interface ClinicalConsultationRepository {
 
   Optional<ClinicalConsultation> findById(Long id);
 
+  /** True when the pet has a consultation that is CREATED or IN_PROGRESS. */
+  boolean existsOpenConsultationByPetId(PetId petId);
+
   /** Newest first. */
   List<ClinicalConsultation> findAllByPetIdOrderByCreatedAtDesc(PetId petId);
 

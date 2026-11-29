@@ -60,9 +60,13 @@ class ClinicalExamsIntegrationTest {
   }
 
   private long newConsultation(boolean start) throws Exception {
+    return newConsultation(owner.petId(), start);
+  }
+
+  private long newConsultation(long petId, boolean start) throws Exception {
     var created = api.send(HttpMethod.POST, "/api/v1/clinical-consultations", vet(),
         "{\"petId\": %d, \"clinicId\": %d, \"consultingRoomId\": %d, \"reason\": \"Cojera\"}"
-            .formatted(owner.petId(), clinic.clinicId(), clinic.consultingRoomId()));
+            .formatted(petId, clinic.clinicId(), clinic.consultingRoomId()));
     assertThat(created.status()).as(created.body()).isEqualTo(201);
     var id = created.number("id");
     if (start) {
@@ -121,11 +125,22 @@ class ClinicalExamsIntegrationTest {
   @Test
   @DisplayName("Requesting needs a consultation in progress (409) that exists (404) and valid data (400)")
   void requestRules() throws Exception {
-    assertThat(request(vet(), newConsultation(false), "LABORATORY").status()).isEqualTo(409);
+    // The pet of the setup already has an open consultation, so use another patient.
+    var otherPet = api.ownerWithPet();
+    api.registerPatient(clinic, otherPet.petId());
+    assertThat(request(vet(), newConsultation(otherPet.petId(), false), "LABORATORY").status())
+        .isEqualTo(409);
     assertThat(request(vet(), 999_999, "LABORATORY").status()).isEqualTo(404);
     assertThat(request(vet(), consultationId, "MRI").status()).isEqualTo(400);
     assertThat(api.send(HttpMethod.POST, EXAMS, vet(), "{\"type\": \"OTHER\"}").status())
         .isEqualTo(400);
+    // The indication is required: the lab and the owner need to know why it was requested.
+    var withoutIndication = api.send(HttpMethod.POST, EXAMS, vet(),
+        "{\"consultationId\": %d, \"type\": \"LABORATORY\"}".formatted(consultationId));
+    assertThat(withoutIndication.status()).as(withoutIndication.body()).isEqualTo(400);
+    assertThat(api.send(HttpMethod.POST, EXAMS, vet(),
+        "{\"consultationId\": %d, \"type\": \"LABORATORY\", \"indication\": \"  \"}"
+            .formatted(consultationId)).status()).isEqualTo(400);
   }
 
   @Test
@@ -247,13 +262,36 @@ class ClinicalExamsIntegrationTest {
   }
 
   @Test
-  @DisplayName("The exam keeps its life cycle after the consultation is cancelled")
+  @DisplayName("An exam IN_PROCESS keeps its life cycle after the consultation is cancelled")
   void outlivesConsultation() throws Exception {
     var examId = requestedExam();
+    assertThat(put(vet(), examId, "start").status()).isEqualTo(200);
     api.send(HttpMethod.PUT, "/api/v1/clinical-consultations/" + consultationId + "/cancel",
         vet(), "{\"reason\": \"Se fue\"}");
 
-    assertThat(put(vet(), examId, "start").status()).isEqualTo(200);
+    assertThat(result(vet(), examId, LocalDate.now()).status()).isEqualTo(201);
+    assertThat(api.send(HttpMethod.GET, EXAMS + "/" + examId, vet(), null).text("status"))
+        .isEqualTo("IN_PROCESS");
+  }
+
+  @Test
+  @DisplayName("Cancelling the consultation cancels its REQUESTED exams with the reason")
+  void requestedExamIsCancelledWithConsultation() throws Exception {
+    var requested = requestedExam();
+    var inProcess = requestedExam();
+    assertThat(put(vet(), inProcess, "start").status()).isEqualTo(200);
+
+    var cancelled = api.send(HttpMethod.PUT,
+        "/api/v1/clinical-consultations/" + consultationId + "/cancel", vet(),
+        "{\"reason\": \"El tutor se fue\"}");
+    assertThat(cancelled.status()).as(cancelled.body()).isEqualTo(200);
+
+    var exam = api.send(HttpMethod.GET, EXAMS + "/" + requested, vet(), null);
+    assertThat(exam.text("status")).isEqualTo("CANCELLED");
+    assertThat(exam.text("cancellationReason")).isEqualTo("Consulta cancelada: El tutor se fue");
+    assertThat(put(vet(), requested, "start").status()).isEqualTo(409);
+    assertThat(api.send(HttpMethod.GET, EXAMS + "/" + inProcess, vet(), null).text("status"))
+        .isEqualTo("IN_PROCESS");
   }
 
   // ------------------------------------------------------------------ permisos

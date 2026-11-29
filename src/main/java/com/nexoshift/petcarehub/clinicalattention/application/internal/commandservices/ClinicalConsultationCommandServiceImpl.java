@@ -2,6 +2,8 @@ package com.nexoshift.petcarehub.clinicalattention.application.internal.commands
 
 import com.nexoshift.petcarehub.clinicalattention.application.internal.outboundservices.acl.ExternalProfilesService;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.ClinicalConsultationNotFoundException;
+import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetArchivedException;
+import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetHasOpenConsultationException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotPatientOfClinicException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.VeterinarianNotAuthorizedException;
@@ -53,6 +55,10 @@ public class ClinicalConsultationCommandServiceImpl implements ClinicalConsultat
     if (!externalProfilesService.existsPet(petId)) {
       throw new PetNotFoundException(command.petId());
     }
+    //    y no está archivada por su dueño (409)
+    if (!externalProfilesService.isPetActive(petId)) {
+      throw new PetArchivedException(command.petId());
+    }
     // 2) el usuario del token tiene perfil de veterinario (403). Se guarda el id del PERFIL,
     //    no el userId de IAM.
     var veterinarianId = fetchVeterinarianId(command.veterinarianUserId());
@@ -66,7 +72,11 @@ public class ClinicalConsultationCommandServiceImpl implements ClinicalConsultat
     if (!externalProfilesService.isPetPatientOfClinic(petId, clinicId)) {
       throw new PetNotPatientOfClinicException(command.petId(), command.clinicId());
     }
-    // 5) el consultorio, si se envía, está activo en la clínica (400)
+    // 5) la mascota no tiene otra consulta abierta (CREATED o IN_PROGRESS) (409)
+    if (consultationRepository.existsOpenConsultationByPetId(petId)) {
+      throw new PetHasOpenConsultationException(command.petId());
+    }
+    // 6) el consultorio, si se envía, está activo en la clínica (400)
     if (command.consultingRoomId() != null && !externalProfilesService.isConsultingRoomActive(
             clinicId, new ConsultingRoomId(command.consultingRoomId()))) {
       throw new IllegalArgumentException("The consulting room is not active in the clinic");

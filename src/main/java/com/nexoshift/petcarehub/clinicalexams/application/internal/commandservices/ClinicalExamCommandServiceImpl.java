@@ -121,6 +121,21 @@ public class ClinicalExamCommandServiceImpl implements ClinicalExamCommandServic
         return clinicalExamRepository.save(exam);
     }
 
+    /** No access check: it comes from the consultation-cancelled event, not from a user. */
+    @Override
+    @Transactional
+    public int handle(CancelExamsOfCancelledConsultationCommand command) {
+        var cancelled = 0;
+        for (var exam : clinicalExamRepository.findAllByConsultationId(
+                new ClinicalConsultationId(command.consultationId()))) {
+            if (exam.cancelBecauseConsultationWasCancelled(command.reason())) {
+                clinicalExamRepository.save(exam);
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
     private ClinicalExam findForWrite(Long examId, Long userId) {
         var exam = findExam(examId);
         accessGuard.requireCanWrite(userId, exam);

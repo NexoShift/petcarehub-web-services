@@ -8,6 +8,7 @@ import com.nexoshift.petcarehub.clinicalexams.domain.exceptions.ClinicalExamNotF
 import com.nexoshift.petcarehub.clinicalexams.domain.exceptions.ConsultationNotAvailableException;
 import com.nexoshift.petcarehub.clinicalexams.domain.exceptions.InvalidExamStateException;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.aggregates.ClinicalExam;
+import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.CancelExamsOfCancelledConsultationCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.RequestClinicalExamCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.StartClinicalExamCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.UploadClinicalFileCommand;
@@ -16,6 +17,7 @@ import com.nexoshift.petcarehub.clinicalexams.domain.repositories.ClinicalExamRe
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +46,7 @@ class ClinicalExamCommandServiceImplTest {
 
   private static ClinicalExam exam() {
     return new ClinicalExam(new ClinicalConsultationId(5L), new ClinicId(1L), new PetId(7L), new VeterinarianId(100L),
-        ExamType.LABORATORY, null);
+        ExamType.LABORATORY, "Hemograma");
   }
 
   @Test
@@ -63,12 +65,40 @@ class ClinicalExamCommandServiceImplTest {
   }
 
   @Test
+  void cancellingTheConsultationCancelsOnlyItsRequestedExams() {
+    var requested = exam();
+    var started = exam();
+    started.start();
+    when(repository.findAllByConsultationId(new ClinicalConsultationId(5L)))
+        .thenReturn(List.of(requested, started));
+
+    var cancelled = service.handle(new CancelExamsOfCancelledConsultationCommand(5L, "No vino"));
+
+    assertThat(cancelled).isEqualTo(1);
+    assertThat(requested.getStatus()).isEqualTo(ExamStatus.CANCELLED);
+    assertThat(started.getStatus()).isEqualTo(ExamStatus.IN_PROCESS);
+    verify(repository).save(requested);
+    verify(repository, never()).save(started);
+  }
+
+  @Test
+  void requestNeedsAnIndication() {
+    assertThatThrownBy(() -> new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, " "))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY,
+        "x".repeat(501))).isInstanceOf(IllegalArgumentException.class);
+    verify(repository, never()).save(any());
+  }
+
+  @Test
   void requestNeedsAConsultationInProgress() {
     when(guard.requireVeterinarianOfConsultation(10L, 5L)).thenReturn(new VeterinarianId(100L));
     when(clinicalAttention.isConsultationInProgress(5L)).thenReturn(false);
 
     assertThatThrownBy(() -> service.handle(
-        new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, null)))
+        new RequestClinicalExamCommand(5L, 10L, ExamType.LABORATORY, "Hemograma")))
         .isInstanceOf(ConsultationNotAvailableException.class);
     verify(repository, never()).save(any());
   }

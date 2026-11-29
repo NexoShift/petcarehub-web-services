@@ -2,8 +2,10 @@ package com.nexoshift.petcarehub.clinicalattention.infrastructure.persistence.jp
 
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.PetId;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultationStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
 import com.nexoshift.petcarehub.clinicalattention.domain.repositories.ClinicalConsultationRepository;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -20,6 +22,13 @@ public interface ClinicalConsultationJpaRepository
 
   List<ClinicalConsultation> findAllByVeterinarianId_VeterinarianIdOrderByCreatedAtDesc(
       Long veterinarianId);
+
+  boolean existsByPetId_PetIdAndStatusIn(Long petId, Collection<ConsultationStatus> statuses);
+
+  @Override
+  default boolean existsOpenConsultationByPetId(PetId petId) {
+    return existsByPetId_PetIdAndStatusIn(petId.petId(), ConsultationStatus.openStatuses());
+  }
 
   @Override
   default List<ClinicalConsultation> findAllByPetIdOrderByCreatedAtDesc(PetId petId) {

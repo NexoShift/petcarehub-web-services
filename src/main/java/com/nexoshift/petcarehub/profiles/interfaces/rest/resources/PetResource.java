@@ -1,8 +1,10 @@
 package com.nexoshift.petcarehub.profiles.interfaces.rest.resources;
 
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetSex;
+import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetStatus;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.Species;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 /**
@@ -16,6 +18,8 @@ import java.time.LocalDate;
  * @param birthDate the pet's birth date
  * @param sex the pet's sex
  * @param profileImageUrl the temporary URL of the profile image
+ * @param status ACTIVE or ARCHIVED
+ * @param archivedAt when it was archived, or null
  */
 public record PetResource(
         Long id,
@@ -26,6 +30,8 @@ public record PetResource(
         String breed,
         LocalDate birthDate,
         PetSex sex,
-        String profileImageUrl
+        String profileImageUrl,
+        PetStatus status,
+        Instant archivedAt
 ) {
 }

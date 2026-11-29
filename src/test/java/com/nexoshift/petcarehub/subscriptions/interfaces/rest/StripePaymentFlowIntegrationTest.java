@@ -274,6 +274,125 @@ class StripePaymentFlowIntegrationTest {
     assertThat(reply.status()).isEqualTo(409);
   }
 
+  // ------------------------------------------------------- change of plan
+
+  private PetCareApiClient.Reply subscribeTo(PetCareApiClient.Session owner, String planCode)
+      throws Exception {
+    return subscriptions.subscribe(owner, planCode);
+  }
+
+  private Checkout newCheckout(PetCareApiClient.Session owner) throws Exception {
+    var reply = api.send(HttpMethod.POST, account(owner) + "/subscription/checkout-sessions",
+        owner.token(), null);
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    var created = stripe.sessionsOf(owner.accountId()).getLast();
+    return new Checkout(owner, reply.text("sessionId"), reply.text("checkoutUrl"), created);
+  }
+
+  @Test
+  @DisplayName("Before paying, choosing another plan closes the old checkout and the next one uses the new plan")
+  void changesPlanBeforePayment() throws Exception {
+    var basic = ownerWithCheckout();
+
+    var changed = subscribeTo(basic.owner(), "PET_OWNER_PREMIUM");
+
+    assertThat(changed.status()).as(changed.body()).isEqualTo(201);
+    assertThat(changed.text("planCode")).isEqualTo("PET_OWNER_PREMIUM");
+    assertThat(changed.text("status")).isEqualTo("PENDING");
+    assertThat(stripe.sessionStatus(basic.sessionId())).isEqualTo("expired");
+
+    var premium = newCheckout(basic.owner());
+    assertThat(premium.sessionId()).isNotEqualTo(basic.sessionId());
+    assertThat(premium.created().planCode()).isEqualTo(PlanCode.PET_OWNER_PREMIUM);
+
+    var stripeSubscription = "sub_" + UUID.randomUUID();
+    stripe.willReport(stripeSubscription, premium, SubscriptionStatus.ACTIVE);
+    assertThat(postWebhook(checkoutCompletedEvent("evt_" + UUID.randomUUID(), premium,
+        "PET_OWNER_PREMIUM", stripeSubscription), WEBHOOK_SECRET)).isEqualTo(200);
+    assertThat(subscription(basic.owner()).text("status")).isEqualTo("ACTIVE");
+  }
+
+  @Test
+  @DisplayName("Stripe's expired event for the checkout of the old plan is accepted and changes nothing")
+  void expiredCheckoutOfTheOldPlan() throws Exception {
+    var basic = ownerWithCheckout();
+    subscribeTo(basic.owner(), "PET_OWNER_PREMIUM");
+    var premium = newCheckout(basic.owner());
+
+    var expired = """
+        {"id": "evt_%s", "object": "event", "type": "checkout.session.expired",
+         "data": {"object": {"id": "%s", "object": "checkout.session", "subscription": "",
+           "metadata": {"subscription_id": "%d", "account_id": "%d", "plan_code": "PET_OWNER_BASIC",
+                        "checkout_attempt_id": "%s"}}}}"""
+        .formatted(UUID.randomUUID(), basic.sessionId(), basic.created().subscriptionId(),
+            basic.owner().accountId(), basic.created().attemptId());
+
+    assertThat(postWebhook(expired, WEBHOOK_SECRET)).isEqualTo(200);
+    assertThat(subscription(basic.owner()).text("planCode")).isEqualTo("PET_OWNER_PREMIUM");
+    assertThat(newCheckout(basic.owner()).sessionId()).isEqualTo(premium.sessionId());
+  }
+
+  @Test
+  @DisplayName("Choosing the same plan again changes nothing and keeps the open checkout")
+  void samePlanKeepsCheckout() throws Exception {
+    var checkout = ownerWithCheckout();
+
+    assertThat(subscribeTo(checkout.owner(), "PET_OWNER_BASIC").status()).isEqualTo(201);
+
+    assertThat(stripe.sessionStatus(checkout.sessionId())).isEqualTo("open");
+    assertThat(newCheckout(checkout.owner()).sessionId()).isEqualTo(checkout.sessionId());
+  }
+
+  @Test
+  @DisplayName("If the old checkout was already paid, the plan cannot change any more (409)")
+  void paidCheckoutKeepsThePlan() throws Exception {
+    var checkout = ownerWithCheckout();
+    stripe.markSessionPaid(checkout.sessionId());
+
+    var changed = subscribeTo(checkout.owner(), "PET_OWNER_PREMIUM");
+
+    assertThat(changed.status()).as(changed.body()).isEqualTo(409);
+    assertThat(subscription(checkout.owner()).text("planCode")).isEqualTo("PET_OWNER_BASIC");
+  }
+
+  @Test
+  @DisplayName("An ACTIVE subscription cannot change its plan here (409)")
+  void activeSubscriptionKeepsThePlan() throws Exception {
+    var checkout = ownerWithCheckout();
+    var stripeSubscription = "sub_" + UUID.randomUUID();
+    stripe.willReport(stripeSubscription, checkout, SubscriptionStatus.ACTIVE);
+    postWebhook(checkoutCompletedEvent("evt_" + UUID.randomUUID(), checkout, "PET_OWNER_BASIC",
+        stripeSubscription), WEBHOOK_SECRET);
+
+    assertThat(subscribeTo(checkout.owner(), "PET_OWNER_PREMIUM").status()).isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("After the subscription is cancelled in Stripe, the account can subscribe and pay again")
+  void subscribesAgainAfterCancellation() throws Exception {
+    var first = ownerWithCheckout();
+    var firstStripeSubscription = "sub_" + UUID.randomUUID();
+    stripe.willReport(firstStripeSubscription, first, SubscriptionStatus.ACTIVE);
+    postWebhook(checkoutCompletedEvent("evt_" + UUID.randomUUID(), first, "PET_OWNER_BASIC",
+        firstStripeSubscription), WEBHOOK_SECRET);
+    stripe.willReport(firstStripeSubscription, first, SubscriptionStatus.CANCELED);
+    postWebhook(invoiceEvent("evt_" + UUID.randomUUID(), "customer.subscription.deleted", first,
+        firstStripeSubscription), WEBHOOK_SECRET);
+    assertThat(subscription(first.owner()).text("status")).isEqualTo("CANCELED");
+
+    var again = subscribeTo(first.owner(), "PET_OWNER_PREMIUM");
+    assertThat(again.status()).as(again.body()).isEqualTo(201);
+    assertThat(again.text("status")).isEqualTo("PENDING");
+    assertThat(again.text("planCode")).isEqualTo("PET_OWNER_PREMIUM");
+
+    var second = newCheckout(first.owner());
+    var secondStripeSubscription = "sub_" + UUID.randomUUID();
+    stripe.willReport(secondStripeSubscription, second, SubscriptionStatus.ACTIVE);
+    assertThat(postWebhook(checkoutCompletedEvent("evt_" + UUID.randomUUID(), second,
+        "PET_OWNER_PREMIUM", secondStripeSubscription), WEBHOOK_SECRET)).isEqualTo(200);
+    assertThat(subscription(first.owner()).text("status")).isEqualTo("ACTIVE");
+  }
+
   // ------------------------------------------------------- Stripe test double
 
   @TestConfiguration
@@ -335,6 +454,17 @@ class StripePaymentFlowIntegrationTest {
       return cancellations;
     }
 
+    String sessionStatus(String sessionId) {
+      return sessions.get(sessionId).status();
+    }
+
+    /** The customer paid in the Stripe page, but the webhook has not arrived yet. */
+    void markSessionPaid(String sessionId) {
+      var session = sessions.get(sessionId);
+      sessions.put(sessionId, new CheckoutSessionData(session.sessionId(), null,
+          session.expiresAt(), "complete"));
+    }
+
     PaymentGateway paymentGateway() {
       return new PaymentGateway() {
         @Override
@@ -352,6 +482,13 @@ class StripePaymentFlowIntegrationTest {
         @Override
         public CheckoutSessionData retrieveCheckoutSession(String sessionId) {
           return sessions.get(sessionId);
+        }
+
+        @Override
+        public void expireCheckoutSession(String sessionId) {
+          var session = sessions.get(sessionId);
+          sessions.put(sessionId, new CheckoutSessionData(session.sessionId(),
+              session.checkoutUrl(), session.expiresAt(), "expired"));
         }
 
         @Override
