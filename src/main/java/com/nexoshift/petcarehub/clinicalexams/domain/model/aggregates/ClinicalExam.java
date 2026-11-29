@@ -23,6 +23,9 @@ import java.util.Optional;
 @Entity
 public class ClinicalExam extends AuditableAbstractAggregateRoot<ClinicalExam> {
 
+    static final String CONSULTATION_CANCELLED = "Consulta cancelada";
+    private static final int MAX_CANCELLATION_REASON = 500;
+
     @Embedded
     @AttributeOverride(name = "clinicalConsultationId",
             column = @Column(name = "consultation_id", nullable = false))
@@ -156,6 +159,25 @@ public class ClinicalExam extends AuditableAbstractAggregateRoot<ClinicalExam> {
         }
         this.cancellation = new CancellationDetail(reason, Instant.now());
         this.status = ExamStatus.CANCELLED;
+    }
+
+    /**
+     * The consultation of this exam was cancelled. Only a REQUESTED exam is cancelled, with that
+     * reason: nobody is going to take it. An exam IN_PROCESS keeps its life cycle, because the
+     * sample or the image was already taken and its result is still valid.
+     *
+     * @return true if the exam was cancelled
+     */
+    public boolean cancelBecauseConsultationWasCancelled(String consultationReason) {
+        if (status != ExamStatus.REQUESTED) {
+            return false;
+        }
+        var reason = consultationReason == null || consultationReason.isBlank()
+                ? CONSULTATION_CANCELLED
+                : CONSULTATION_CANCELLED + ": " + consultationReason.trim();
+        cancel(reason.length() > MAX_CANCELLATION_REASON
+                ? reason.substring(0, MAX_CANCELLATION_REASON) : reason);
+        return true;
     }
 
     public ClinicalFile findFile(Long fileId) {

@@ -262,13 +262,36 @@ class ClinicalExamsIntegrationTest {
   }
 
   @Test
-  @DisplayName("The exam keeps its life cycle after the consultation is cancelled")
+  @DisplayName("An exam IN_PROCESS keeps its life cycle after the consultation is cancelled")
   void outlivesConsultation() throws Exception {
     var examId = requestedExam();
+    assertThat(put(vet(), examId, "start").status()).isEqualTo(200);
     api.send(HttpMethod.PUT, "/api/v1/clinical-consultations/" + consultationId + "/cancel",
         vet(), "{\"reason\": \"Se fue\"}");
 
-    assertThat(put(vet(), examId, "start").status()).isEqualTo(200);
+    assertThat(result(vet(), examId, LocalDate.now()).status()).isEqualTo(201);
+    assertThat(api.send(HttpMethod.GET, EXAMS + "/" + examId, vet(), null).text("status"))
+        .isEqualTo("IN_PROCESS");
+  }
+
+  @Test
+  @DisplayName("Cancelling the consultation cancels its REQUESTED exams with the reason")
+  void requestedExamIsCancelledWithConsultation() throws Exception {
+    var requested = requestedExam();
+    var inProcess = requestedExam();
+    assertThat(put(vet(), inProcess, "start").status()).isEqualTo(200);
+
+    var cancelled = api.send(HttpMethod.PUT,
+        "/api/v1/clinical-consultations/" + consultationId + "/cancel", vet(),
+        "{\"reason\": \"El tutor se fue\"}");
+    assertThat(cancelled.status()).as(cancelled.body()).isEqualTo(200);
+
+    var exam = api.send(HttpMethod.GET, EXAMS + "/" + requested, vet(), null);
+    assertThat(exam.text("status")).isEqualTo("CANCELLED");
+    assertThat(exam.text("cancellationReason")).isEqualTo("Consulta cancelada: El tutor se fue");
+    assertThat(put(vet(), requested, "start").status()).isEqualTo(409);
+    assertThat(api.send(HttpMethod.GET, EXAMS + "/" + inProcess, vet(), null).text("status"))
+        .isEqualTo("IN_PROCESS");
   }
 
   // ------------------------------------------------------------------ permisos

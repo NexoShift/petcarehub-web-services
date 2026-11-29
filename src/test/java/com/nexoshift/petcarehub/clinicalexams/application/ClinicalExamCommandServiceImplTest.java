@@ -8,6 +8,7 @@ import com.nexoshift.petcarehub.clinicalexams.domain.exceptions.ClinicalExamNotF
 import com.nexoshift.petcarehub.clinicalexams.domain.exceptions.ConsultationNotAvailableException;
 import com.nexoshift.petcarehub.clinicalexams.domain.exceptions.InvalidExamStateException;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.aggregates.ClinicalExam;
+import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.CancelExamsOfCancelledConsultationCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.RequestClinicalExamCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.StartClinicalExamCommand;
 import com.nexoshift.petcarehub.clinicalexams.domain.model.commands.UploadClinicalFileCommand;
@@ -16,6 +17,7 @@ import com.nexoshift.petcarehub.clinicalexams.domain.repositories.ClinicalExamRe
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +62,23 @@ class ClinicalExamCommandServiceImplTest {
     assertThat(exam.getRequestedBy()).isEqualTo(100L);
     assertThat(exam.getClinicId()).isEqualTo(1L);
     assertThat(exam.getStatus()).isEqualTo(ExamStatus.REQUESTED);
+  }
+
+  @Test
+  void cancellingTheConsultationCancelsOnlyItsRequestedExams() {
+    var requested = exam();
+    var started = exam();
+    started.start();
+    when(repository.findAllByConsultationId(new ClinicalConsultationId(5L)))
+        .thenReturn(List.of(requested, started));
+
+    var cancelled = service.handle(new CancelExamsOfCancelledConsultationCommand(5L, "No vino"));
+
+    assertThat(cancelled).isEqualTo(1);
+    assertThat(requested.getStatus()).isEqualTo(ExamStatus.CANCELLED);
+    assertThat(started.getStatus()).isEqualTo(ExamStatus.IN_PROCESS);
+    verify(repository).save(requested);
+    verify(repository, never()).save(started);
   }
 
   @Test
