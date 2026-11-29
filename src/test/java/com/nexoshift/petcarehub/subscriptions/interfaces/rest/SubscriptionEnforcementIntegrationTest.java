@@ -122,6 +122,29 @@ class SubscriptionEnforcementIntegrationTest {
   }
 
   @Test
+  @DisplayName("An archived pet frees its place in the plan; restoring it checks the limit again")
+  void archivedPetFreesThePlan() throws Exception {
+    var owner = api.signUpAndSignIn("PET_OWNER");
+    api.activateSubscription(owner, "PET_OWNER_BASIC");
+    var petOwnerId = petOwnerProfile(owner);
+    var mishi = registerPet(owner, petOwnerId, "Mishi").number("id");
+    assertThat(registerPet(owner, petOwnerId, "Tom").status()).isEqualTo(201);
+
+    var archived = api.send(HttpMethod.PUT, "/api/v1/pets/" + mishi + "/archive",
+        owner.token(), null);
+    assertThat(archived.status()).as(archived.body()).isEqualTo(200);
+    assertThat(archived.text("status")).isEqualTo("ARCHIVED");
+    assertThat(registerPet(owner, petOwnerId, "Garfield").status()).isEqualTo(201);
+
+    // Two active pets again: restoring the third one passes the limit of the basic plan.
+    var restore = api.send(HttpMethod.PUT, "/api/v1/pets/" + mishi + "/restore",
+        owner.token(), null);
+    assertThat(restore.status()).as(restore.body()).isEqualTo(409);
+    assertThat(api.send(HttpMethod.GET, "/api/v1/pets/" + mishi, owner.token(), null)
+        .text("status")).isEqualTo("ARCHIVED");
+  }
+
+  @Test
   @DisplayName("Without an active subscription the clinic cannot register veterinarians (403)")
   void veterinarianWithoutSubscription() throws Exception {
     var holder = api.signUpAndSignIn("CLINIC");

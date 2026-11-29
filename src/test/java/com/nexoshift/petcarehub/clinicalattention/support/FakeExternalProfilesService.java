@@ -15,6 +15,7 @@ import java.util.*;
 public class FakeExternalProfilesService implements ExternalProfilesService {
 
   private final Set<Long> pets = new HashSet<>();
+  private final Set<Long> archivedPets = new HashSet<>();
   private final Map<Long, Long> petOwnerUserIds = new HashMap<>();
   private final Map<Long, Long> veterinarianIdsByUserId = new HashMap<>();
   private final Set<String> activeVeterinarians = new HashSet<>();
@@ -26,6 +27,12 @@ public class FakeExternalProfilesService implements ExternalProfilesService {
   public FakeExternalProfilesService withPet(long petId, long ownerUserId) {
     pets.add(petId);
     petOwnerUserIds.put(petId, ownerUserId);
+    return this;
+  }
+
+  /** The owner archived the pet: it exists, but it is not active. */
+  public FakeExternalProfilesService withArchivedPet(long petId) {
+    archivedPets.add(petId);
     return this;
   }
 
@@ -55,6 +62,11 @@ public class FakeExternalProfilesService implements ExternalProfilesService {
   @Override
   public boolean existsPet(PetId petId) {
     return pets.contains(petId.petId());
+  }
+
+  @Override
+  public boolean isPetActive(PetId petId) {
+    return existsPet(petId) && !archivedPets.contains(petId.petId());
   }
 
   @Override

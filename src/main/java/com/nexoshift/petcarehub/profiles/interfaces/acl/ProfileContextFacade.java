@@ -16,6 +16,15 @@ public interface ProfileContextFacade {
     boolean existsPet(Long petId);
 
     /**
+     * Checks whether a pet exists and is not archived. New consultations and patient
+     * registrations need an active pet; the history of an archived pet can still be read.
+     *
+     * @param petId the pet identifier
+     * @return true if the pet exists and is active
+     */
+    boolean isPetActive(Long petId);
+
+    /**
      * Retrieves the basic profile of a pet (name, species, breed, sex and birth date).
      *
      * @param petId the pet identifier

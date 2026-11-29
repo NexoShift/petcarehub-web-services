@@ -32,6 +32,11 @@ public class ProfilesExternalProfilesService implements ExternalProfilesService 
     return profileContextFacade.existsPet(petId.petId());
   }
 
+  @Override
+  public boolean isPetActive(PetId petId) {
+    return profileContextFacade.isPetActive(petId.petId());
+  }
+
   /** El JWT trae el userId de IAM; aquí se convierte en el id del perfil veterinario. */
   @Override
   public Optional<VeterinarianId> fetchVeterinarianIdByUserId(Long userId) {

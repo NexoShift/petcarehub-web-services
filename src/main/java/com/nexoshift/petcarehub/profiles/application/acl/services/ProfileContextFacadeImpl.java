@@ -64,6 +64,13 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
     }
 
     @Override
+    public boolean isPetActive(Long petId) {
+
+        return petId != null && petId > 0
+                && petRepository.findById(petId).map(pet -> !pet.isArchived()).orElse(false);
+    }
+
+    @Override
     public Optional<PetProfileSnapshot> fetchPetProfileSnapshot(Long petId) {
 
         if (petId == null || petId <= 0) {

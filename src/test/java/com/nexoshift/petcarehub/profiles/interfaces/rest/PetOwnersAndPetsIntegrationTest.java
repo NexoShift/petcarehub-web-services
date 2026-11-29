@@ -159,6 +159,58 @@ class PetOwnersAndPetsIntegrationTest {
   }
 
   @Test
+  @DisplayName("Only the owner archives a pet; it stays in the list, read-only, and can be restored")
+  void archivesPet() throws Exception {
+    var url = "/api/v1/pets/" + owner.petId();
+    var list = "/api/v1/pet-owners/" + owner.petOwnerId() + "/pets";
+
+    assertThat(api.send(HttpMethod.PUT, url + "/archive", token(stranger), null).status())
+        .isEqualTo(403);
+    var archived = api.send(HttpMethod.PUT, url + "/archive", token(owner), null);
+    assertThat(archived.status()).as(archived.body()).isEqualTo(200);
+    assertThat(archived.text("status")).isEqualTo("ARCHIVED");
+    assertThat(archived.text("archivedAt")).isNotBlank();
+    assertThat(api.send(HttpMethod.PUT, url + "/archive", token(owner), null).status())
+        .isEqualTo(409);
+
+    assertThat(api.send(HttpMethod.GET, list, token(owner), null).body())
+        .contains("\"id\":" + owner.petId()).contains("\"status\":\"ARCHIVED\"");
+    assertThat(api.send(HttpMethod.PUT, url, token(owner), """
+        {"name": "Spot Jr", "species": "DOG"}""").status()).isEqualTo(409);
+
+    var restored = api.send(HttpMethod.PUT, url + "/restore", token(owner), null);
+    assertThat(restored.status()).as(restored.body()).isEqualTo(200);
+    assertThat(restored.text("status")).isEqualTo("ACTIVE");
+    assertThat(api.send(HttpMethod.PUT, url + "/restore", token(owner), null).status())
+        .isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("An archived pet cannot be registered as a patient nor get a new consultation (409)")
+  void archivedPetInTheClinic() throws Exception {
+    var clinic = api.clinicWithVeterinarian();
+    var registered = api.ownerWithPet();
+    api.registerPatient(clinic, registered.petId());
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/pets/" + owner.petId() + "/archive",
+        token(owner), null).status()).isEqualTo(200);
+    assertThat(api.send(HttpMethod.PUT, "/api/v1/pets/" + registered.petId() + "/archive",
+        token(registered), null).status()).isEqualTo(200);
+
+    var patient = api.send(HttpMethod.POST, "/api/v1/clinics/" + clinic.clinicId() + "/patients",
+        clinic.holder().token(), "{\"petId\": %d, \"petCode\": \"%s\"}"
+            .formatted(owner.petId(), api.petCode(owner.petId())));
+    assertThat(patient.status()).as(patient.body()).isEqualTo(409);
+
+    var consultation = api.send(HttpMethod.POST, "/api/v1/clinical-consultations",
+        clinic.holder().token(), "{\"petId\": %d, \"clinicId\": %d, \"reason\": \"Control\"}"
+            .formatted(registered.petId(), clinic.clinicId()));
+    assertThat(consultation.status()).as(consultation.body()).isEqualTo(409);
+    // Its history can still be read.
+    assertThat(api.send(HttpMethod.GET, "/api/v1/pets/" + registered.petId()
+        + "/clinical-consultations", clinic.holder().token(), null).status()).isEqualTo(200);
+  }
+
+  @Test
   @DisplayName("A pet that does not exist is 404")
   void unknownPet() throws Exception {
     assertThat(api.send(HttpMethod.GET, "/api/v1/pets/999999", token(owner), null).status())

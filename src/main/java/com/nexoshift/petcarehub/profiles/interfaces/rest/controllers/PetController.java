@@ -3,6 +3,8 @@ package com.nexoshift.petcarehub.profiles.interfaces.rest.controllers;
 import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.storage.ProfileImageStorageService;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.model.aggregates.Pet;
+import com.nexoshift.petcarehub.profiles.domain.model.commands.ArchivePetCommand;
+import com.nexoshift.petcarehub.profiles.domain.model.commands.RestorePetCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.commands.UpdatePetImageCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.queries.GetPetByCodeQuery;
 import com.nexoshift.petcarehub.profiles.domain.model.queries.GetPetByIdQuery;
@@ -281,6 +283,63 @@ public class PetController {
                 .toResourceFromEntity(petEntity, profileImageUrl);
 
         return ResponseEntity.ok(petResource);
+    }
+
+    /**
+     * Archives a pet of the authenticated owner (for example, when it died or was given away).
+     * The history is kept and the pet no longer counts for the plan limit.
+     *
+     * @param petId the pet identifier
+     * @return the archived pet resource
+     */
+    @PutMapping("/{petId}/archive")
+    @Operation(
+            summary = "Archive a pet",
+            description = "The owner archives a pet: its history is kept and it frees a place in the plan"
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Pet archived"),
+            @ApiResponse(responseCode = "403", description = "Not the owner of the pet"),
+            @ApiResponse(responseCode = "404", description = "Pet not found"),
+            @ApiResponse(responseCode = "409", description = "The pet is already archived")
+    })
+    public ResponseEntity<PetResource> archivePet(@PathVariable Long petId) {
+
+        return petCommandService.handle(new ArchivePetCommand(petId))
+                .map(this::toResource)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Restores an archived pet of the authenticated owner, if the plan allows one more pet.
+     *
+     * @param petId the pet identifier
+     * @return the restored pet resource
+     */
+    @PutMapping("/{petId}/restore")
+    @Operation(
+            summary = "Restore an archived pet",
+            description = "The pet counts again for the plan: it needs an active subscription with room for one more pet"
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Pet restored"),
+            @ApiResponse(responseCode = "403", description = "Not the owner, or no active subscription"),
+            @ApiResponse(responseCode = "404", description = "Pet not found"),
+            @ApiResponse(responseCode = "409", description = "The pet is not archived, or the plan limit was reached")
+    })
+    public ResponseEntity<PetResource> restorePet(@PathVariable Long petId) {
+
+        return petCommandService.handle(new RestorePetCommand(petId))
+                .map(this::toResource)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    private PetResource toResource(Pet pet) {
+        var profileImageUrl = profileImageStorageService.generatePresignedUrl(
+                pet.getProfileImageKey());
+        return PetResourceFromEntityAssembler.toResourceFromEntity(pet, profileImageUrl);
     }
 
     /**

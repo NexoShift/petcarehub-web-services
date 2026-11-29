@@ -28,7 +28,9 @@ public class PetResourceFromEntityAssembler {
                 entity.getBreed(),
                 entity.getBirthDate(),
                 entity.getSex(),
-                profileImageUrl
+                profileImageUrl,
+                entity.getStatus(),
+                entity.getArchivedAt()
         );
     }
 }
