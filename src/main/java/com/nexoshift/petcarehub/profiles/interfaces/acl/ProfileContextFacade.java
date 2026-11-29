@@ -25,6 +25,15 @@ public interface ProfileContextFacade {
     boolean isPetActive(Long petId);
 
     /**
+     * Called by IAM before an inactive member is activated again: if the user has a
+     * veterinarian profile, the clinic plan must have a free seat (403 without an active
+     * subscription, 409 when every seat is taken).
+     *
+     * @param userId the IAM user identifier
+     */
+    void ensureVeterinarianSeatForReactivation(Long userId);
+
+    /**
      * Retrieves the basic profile of a pet (name, species, breed, sex and birth date).
      *
      * @param petId the pet identifier

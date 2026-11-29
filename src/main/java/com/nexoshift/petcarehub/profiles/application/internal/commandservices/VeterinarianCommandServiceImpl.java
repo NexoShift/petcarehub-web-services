@@ -1,7 +1,7 @@
 package com.nexoshift.petcarehub.profiles.application.internal.commandservices;
 
 import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.acl.IamExternalService;
-import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.acl.SubscriptionsExternalService;
+import com.nexoshift.petcarehub.profiles.application.internal.seats.VeterinarianSeatService;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ClinicNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ProfileAlreadyExistsException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ProfileOperationNotAllowedException;
@@ -33,7 +33,7 @@ public class VeterinarianCommandServiceImpl implements VeterinarianCommandServic
     private final VeterinarianRepository veterinarianRepository;
     private final ClinicRepository clinicRepository;
     private final IamExternalService iamExternalService;
-    private final SubscriptionsExternalService subscriptionsExternalService;
+    private final VeterinarianSeatService veterinarianSeatService;
 
     /**
      * Constructs the veterinarian command service.
@@ -41,17 +41,17 @@ public class VeterinarianCommandServiceImpl implements VeterinarianCommandServic
      * @param veterinarianRepository the veterinarian repository
      * @param clinicRepository the clinic repository
      * @param iamExternalService the IAM external service
-     * @param subscriptionsExternalService the Subscriptions external service
+     * @param veterinarianSeatService the seats of the clinic plan
      */
     public VeterinarianCommandServiceImpl(
             VeterinarianRepository veterinarianRepository,
             ClinicRepository clinicRepository,
             IamExternalService iamExternalService,
-            SubscriptionsExternalService subscriptionsExternalService) {
+            VeterinarianSeatService veterinarianSeatService) {
         this.veterinarianRepository = veterinarianRepository;
         this.clinicRepository = clinicRepository;
         this.iamExternalService = iamExternalService;
-        this.subscriptionsExternalService = subscriptionsExternalService;
+        this.veterinarianSeatService = veterinarianSeatService;
     }
 
 
@@ -129,12 +129,9 @@ public class VeterinarianCommandServiceImpl implements VeterinarianCommandServic
                     "Veterinarian", command.userId());
         }
 
-        // Lock the subscription before counting, so two requests cannot pass the limit together.
-        subscriptionsExternalService.lockActiveSubscription(clinicAccountId);
-        var registeredVeterinarians =
-                veterinarianRepository.countByClinicId(new ClinicId(command.clinicId()));
-        subscriptionsExternalService.ensureVeterinarianRegistrationAllowed(
-                clinicAccountId, registeredVeterinarians);
+        // Only veterinarians with an active user take a seat of the plan (403 / 409).
+        veterinarianSeatService.ensureSeatAvailable(
+                clinicAccountId, new ClinicId(command.clinicId()));
 
         var veterinarian = new Veterinarian(command);
 
