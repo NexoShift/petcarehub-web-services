@@ -1,5 +1,6 @@
 package com.nexoshift.petcarehub.profiles.application.acl.services;
 
+import com.nexoshift.petcarehub.profiles.application.internal.seats.VeterinarianSeatService;
 import com.nexoshift.petcarehub.profiles.domain.model.aggregates.Veterinarian;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.profiles.domain.services.HistoryAccessGrantQueryService;
@@ -29,6 +30,7 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
     private final VeterinarianRepository veterinarianRepository;
     private final ClinicPatientRepository clinicPatientRepository;
     private final HistoryAccessGrantQueryService historyAccessGrantQueryService;
+    private final VeterinarianSeatService veterinarianSeatService;
 
     /**
      * Constructs the profile context facade.
@@ -46,7 +48,8 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
             ClinicRepository clinicRepository,
             VeterinarianRepository veterinarianRepository,
             ClinicPatientRepository clinicPatientRepository,
-            HistoryAccessGrantQueryService historyAccessGrantQueryService) {
+            HistoryAccessGrantQueryService historyAccessGrantQueryService,
+            VeterinarianSeatService veterinarianSeatService) {
 
         this.petRepository = petRepository;
         this.petOwnerRepository = petOwnerRepository;
@@ -54,6 +57,7 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
         this.veterinarianRepository = veterinarianRepository;
         this.clinicPatientRepository = clinicPatientRepository;
         this.historyAccessGrantQueryService = historyAccessGrantQueryService;
+        this.veterinarianSeatService = veterinarianSeatService;
     }
 
     @Override
@@ -61,6 +65,14 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
 
         return petId != null && petId > 0
                 && petRepository.existsById(petId);
+    }
+
+    @Override
+    public void ensureVeterinarianSeatForReactivation(Long userId) {
+
+        if (userId != null && userId > 0) {
+            veterinarianSeatService.ensureSeatForReactivation(userId);
+        }
     }
 
     @Override
