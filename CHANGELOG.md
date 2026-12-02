@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-02
+
+New features for the daily work of the clinic. Everything is additive: no endpoint was removed, no request changed and responses only gained new fields. The frontend keeps working without changes.
+
+### Added
+- **Clinical Attention**
+    - Complete or suspend a treatment: `PUT /api/v1/clinical-consultations/{consultationId}/treatments/{treatmentId}/complete` (reason optional) and `/suspend` (reason required). Any active veterinarian of the clinic can do it, also after the consultation was completed; only `ACTIVE` treatments change (409 otherwise). `TreatmentResource` adds `statusReason`, `statusChangedAt` and `statusChangedByVeterinarianId`.
+    - Clinic agenda: `GET /api/v1/clinical-consultations?clinicId={id}&status={status}` lists the consultations of the clinic, newest first; `status` is optional (`CREATED` is the waiting room). Only veterinarians of that clinic (403 otherwise).
+- **Profiles & Organization**
+    - Discharge a patient: `PUT /api/v1/clinics/{clinicId}/patients/{petId}/discharge` with an optional `reason`. Only the clinic admin; 409 while the pet has an open consultation in the clinic. The link is kept (`dischargedAt`, `dischargeReason` in `ClinicPatientResource`), the pet leaves the patient list and the clinic loses access to its profile and history. Registering the pet again with its `petCode` readmits it.
+- **Medical History**
+    - Upcoming vaccinations: `GET /api/v1/pets/{petId}/medical-history/upcoming-vaccinations?days=30` (owner or treating veterinarian) and `GET /api/v1/clinics/{clinicId}/upcoming-vaccinations?days=30` (veterinarians of the clinic, current patients only). Only the latest dose of each vaccine counts; overdue boosters are included with `overdue: true`. `days` goes from 1 to 365.
+    - Void a record entered by mistake: `PUT /api/v1/pets/{petId}/medical-history/allergies/{allergyId}/void` (the owner who reported it or a treating veterinarian) and `/vaccinations/{vaccinationId}/void` (a veterinarian of the clinic that recorded it), with a required `reason`. Voided records are kept for audit (`?includeVoided=true` on `GET /medical-history`) and leave the history, the reminders and the AI context. `AllergyResource` and `VaccinationResource` add `voidedAt` and `voidReason`.
+
+### Changed
+- **Profiles & Organization**
+    - A discharged patient no longer counts as a patient of the clinic anywhere: patient list, pet and owner profiles, temporary history access, consultations, exams and AI.
+
 ## [2.1.0] - 2026-11-27
 
 Business fixes found in the final review. No endpoint was removed and no response field was renamed, but read **Changed** before updating the frontend: two requests now behave differently.
@@ -202,7 +220,8 @@ First stable release, delivered at the end of **Sprint 1**.
 - Access rules between contexts: a veterinarian only works with patients of their clinic, and an owner only sees their own pets.
 - Owners only see exam results after a veterinarian validates them.
 
-[Unreleased]: https://github.com/NexoShift/petcarehub-web-services/compare/v2.1.0...develop
+[Unreleased]: https://github.com/NexoShift/petcarehub-web-services/compare/v2.2.0...develop
+[2.2.0]: https://github.com/NexoShift/petcarehub-web-services/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/NexoShift/petcarehub-web-services/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/NexoShift/petcarehub-web-services/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/NexoShift/petcarehub-web-services/compare/v2.0.0...v2.0.1
