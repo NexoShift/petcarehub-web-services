@@ -1,6 +1,7 @@
 package com.nexoshift.petcarehub.clinicalattention.support;
 
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
 import com.nexoshift.petcarehub.clinicalattention.domain.repositories.ClinicalConsultationRepository;
@@ -61,6 +62,14 @@ public class InMemoryClinicalConsultationRepository implements ClinicalConsultat
         .toList();
   }
 
+  @Override
+  public List<ClinicalConsultation> findAllByClinicIdOrderByCreatedAtDesc(ClinicId clinicId) {
+    return store.values().stream()
+        .filter(consultation -> consultation.getClinicId().equals(clinicId))
+        .sorted(Comparator.comparing(ClinicalConsultation::getId).reversed())
+        .toList();
+  }
+
   public List<Object> publishedEvents() {
     return List.copyOf(publishedEvents);
   }
@@ -88,6 +97,9 @@ public class InMemoryClinicalConsultationRepository implements ClinicalConsultat
         .filter(record -> record.getId() == null)
         .forEach(record -> ClinicalTestSupport.withId(record, ++recordSequence));
     consultation.getDiagnoses().stream()
+        .filter(record -> record.getId() == null)
+        .forEach(record -> ClinicalTestSupport.withId(record, ++recordSequence));
+    consultation.getTreatments().stream()
         .filter(record -> record.getId() == null)
         .forEach(record -> ClinicalTestSupport.withId(record, ++recordSequence));
   }

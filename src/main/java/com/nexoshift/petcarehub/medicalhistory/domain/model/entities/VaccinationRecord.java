@@ -1,10 +1,12 @@
 package com.nexoshift.petcarehub.medicalhistory.domain.model.entities;
 
+import com.nexoshift.petcarehub.medicalhistory.domain.exceptions.MedicalRecordAlreadyVoidedException;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.MedicalHistoryFieldLimits;
 import com.nexoshift.petcarehub.shared.domain.model.entities.AuditableModel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 /**
@@ -35,6 +37,15 @@ public class VaccinationRecord extends AuditableModel {
 
   @Column(nullable = false)
   private Long clinicId;
+
+  // A record entered by mistake is VOIDED, never deleted: it keeps who, when and why.
+
+  private Instant voidedAt;
+
+  @Column(length = MedicalHistoryFieldLimits.VOID_REASON)
+  private String voidReason;
+
+  private Long voidedByUserId;
 
   protected VaccinationRecord() {
   }
@@ -102,5 +113,41 @@ public class VaccinationRecord extends AuditableModel {
 
   public Long getClinicId() {
     return clinicId;
+  }
+
+  /** Marks the record as entered by mistake. It stays stored for audit. */
+  public void voidRecord(String reason, Long userId) {
+    if (isVoided()) {
+      throw new MedicalRecordAlreadyVoidedException(getId());
+    }
+    if (reason == null || reason.isBlank()) {
+      throw new IllegalArgumentException("The reason is required to void a record");
+    }
+    if (reason.trim().length() > MedicalHistoryFieldLimits.VOID_REASON) {
+      throw new IllegalArgumentException("The reason must not exceed "
+          + MedicalHistoryFieldLimits.VOID_REASON + " characters");
+    }
+    if (userId == null) {
+      throw new IllegalArgumentException("User is required");
+    }
+    this.voidedAt = Instant.now();
+    this.voidReason = reason.trim();
+    this.voidedByUserId = userId;
+  }
+
+  public boolean isVoided() {
+    return voidedAt != null;
+  }
+
+  public Instant getVoidedAt() {
+    return voidedAt;
+  }
+
+  public String getVoidReason() {
+    return voidReason;
+  }
+
+  public Long getVoidedByUserId() {
+    return voidedByUserId;
   }
 }

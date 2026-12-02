@@ -194,7 +194,7 @@ All endpoints live under `/api/v1` and, except authentication, require `Authoriz
 - `/api/v1/pet-owners/{petOwnerId}/pets` · `/api/v1/pets`: Pets (search by `petCode`); `PUT /api/v1/pets/{petId}/archive` · `/restore` (archived pets do not count for the plan limit).
 - `/api/v1/pets/{petId}/clinics`: Clinics where a pet is a patient.
 - `/api/v1/clinics`: Clinic profiles.
-- `/api/v1/clinics/{clinicId}/patients`: Clinic patients (registration requires the `petCode` shared by the owner).
+- `/api/v1/clinics/{clinicId}/patients`: Clinic patients (registration requires the `petCode` shared by the owner); `PUT /api/v1/clinics/{clinicId}/patients/{petId}/discharge` (clinic admin) ends the relationship and registering again readmits the pet.
 - `/api/v1/pets/{petId}/history-access-grants`: Temporary access (1 to 72 hours) of a clinic to the history recorded by other clinics.
 - `/api/v1/clinics/{clinicId}/veterinarians` · `/api/v1/veterinarians`: Veterinarians.
 - `/api/v1/clinics/{clinicId}/consulting-rooms`: Consulting rooms (activate, deactivate).
@@ -202,14 +202,18 @@ All endpoints live under `/api/v1` and, except authentication, require `Authoriz
 
 ### Clinical Attention
 - `/api/v1/clinical-consultations`: Consultation lifecycle (`start`, `complete`, `cancel`); one open consultation per pet.
+- `GET /api/v1/clinical-consultations?clinicId=&status=`: Agenda of a clinic, newest first (veterinarians of that clinic).
 - `/api/v1/clinical-consultations/{consultationId}/anamnesis`, `/physiological-assessments`, `/findings`, `/diagnoses`, `/diagnoses/{diagnosisId}/reevaluations`: Clinical records of a consultation.
 - `POST /api/v1/clinical-consultations/{consultationId}/treatments` · `/prescriptions`: Treatments and prescriptions (1 to 15 medications) of a consultation in progress.
+- `PUT /api/v1/clinical-consultations/{consultationId}/treatments/{treatmentId}/complete` · `/suspend`: Close an active treatment (any veterinarian of the clinic; suspending needs a reason).
 - `GET /api/v1/pets/{petId}/clinical-consultations`: Consultations of a pet.
 
 ### Medical History
-- `GET /api/v1/pets/{petId}/medical-history`: Allergies, vaccinations and timeline of a pet.
+- `GET /api/v1/pets/{petId}/medical-history`: Allergies, vaccinations and timeline of a pet (`?includeVoided=true` also shows voided records).
 - `POST /api/v1/pets/{petId}/medical-history/allergies`: Allergy reported by the owner or a veterinarian.
 - `POST /api/v1/pets/{petId}/medical-history/vaccinations`: Vaccination applied by a veterinarian.
+- `PUT /api/v1/pets/{petId}/medical-history/allergies/{allergyId}/void` · `/vaccinations/{vaccinationId}/void`: Void a record entered by mistake (kept for audit).
+- `GET /api/v1/pets/{petId}/medical-history/upcoming-vaccinations?days=` · `GET /api/v1/clinics/{clinicId}/upcoming-vaccinations?days=`: Boosters due soon or overdue (default 30 days, max 365).
 
 ### Clinical Exams
 - `/api/v1/clinical-exams`: Exam requests and clinic worklist (`start`, `result`, `result/validate`, `complete`, `cancel`).

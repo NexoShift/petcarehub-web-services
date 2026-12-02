@@ -326,7 +326,7 @@ public class ProfileContextFacadeImpl implements ProfileContextFacade {
             return false;
         }
 
-        return clinicPatientRepository.existsByClinicIdAndPetId(
+        return clinicPatientRepository.existsByClinicIdAndPetIdAndDischargedAtIsNull(
                 new ClinicId(clinicId),
                 new PetId(petId)
         );

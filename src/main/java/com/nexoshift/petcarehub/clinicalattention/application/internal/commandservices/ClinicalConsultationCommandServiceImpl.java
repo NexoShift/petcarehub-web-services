@@ -10,6 +10,7 @@ import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.Veterinarian
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.AddClinicalFindingCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CancelClinicalConsultationCommand;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ChangeTreatmentStatusCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CompleteClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CreateClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ReevaluateDiagnosisCommand;
@@ -174,6 +175,23 @@ public class ClinicalConsultationCommandServiceImpl implements ClinicalConsultat
     var consultation =
             findAttendedConsultation(command.consultationId(), command.requesterUserId());
     consultation.cancel(command.reason());
+    return Optional.of(consultationRepository.save(consultation));
+  }
+
+  @Override
+  @Transactional
+  public Optional<ClinicalConsultation> handle(ChangeTreatmentStatusCommand command) {
+    var consultation = consultationRepository.findById(command.consultationId())
+            .orElseThrow(() -> new ClinicalConsultationNotFoundException(command.consultationId()));
+    // A treatment outlives the consultation: whoever follows the pet later (not only the vet
+    // in charge) can close it, as long as they are an active veterinarian of that clinic (403).
+    var veterinarianId = fetchVeterinarianId(command.requesterUserId());
+    if (!externalProfilesService.isVeterinarianActiveInClinic(
+            veterinarianId, consultation.getClinicId())) {
+      throw new VeterinarianNotAuthorizedException(
+              "Only an active veterinarian of the clinic can change this treatment");
+    }
+    consultation.changeTreatmentStatus(command, veterinarianId);
     return Optional.of(consultationRepository.save(consultation));
   }
 

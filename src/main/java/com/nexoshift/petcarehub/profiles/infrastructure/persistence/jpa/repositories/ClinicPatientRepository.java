@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository for managing clinic patient registrations.
@@ -23,4 +24,14 @@ public interface ClinicPatientRepository extends JpaRepository<ClinicPatient, Lo
     List<ClinicPatient> findByClinicId(ClinicId clinicId);
 
     List<ClinicPatient> findByPetId(PetId petId);
+
+    // Active patients only: a discharged link (dischargedAt not null) no longer gives access.
+
+    boolean existsByClinicIdAndPetIdAndDischargedAtIsNull(ClinicId clinicId, PetId petId);
+
+    List<ClinicPatient> findByClinicIdAndDischargedAtIsNull(ClinicId clinicId);
+
+    List<ClinicPatient> findByPetIdAndDischargedAtIsNull(PetId petId);
+
+    Optional<ClinicPatient> findFirstByClinicIdAndPetIdOrderByIdDesc(ClinicId clinicId, PetId petId);
 }

@@ -191,7 +191,7 @@ public class PetQueryServiceImpl implements PetQueryService {
         var accountId = iamExternalService.fetchAccountIdByUserId(
                 authenticatedUserId);
 
-        var clinicPatients = clinicPatientRepository.findByPetId(
+        var clinicPatients = clinicPatientRepository.findByPetIdAndDischargedAtIsNull(
                 new PetId(pet.getId()));
 
         for (var clinicPatient : clinicPatients) {

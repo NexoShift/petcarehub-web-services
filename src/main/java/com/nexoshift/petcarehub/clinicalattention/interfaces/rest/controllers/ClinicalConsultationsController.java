@@ -3,13 +3,18 @@ package com.nexoshift.petcarehub.clinicalattention.interfaces.rest.controllers;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.ClinicalConsultationNotFoundException;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CancelClinicalConsultationCommand;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ChangeTreatmentStatusCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CompleteClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.StartClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetAuthorizedClinicalConsultationByIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByClinicIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultationStatus;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.TreatmentStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.services.ClinicalConsultationCommandService;
 import com.nexoshift.petcarehub.clinicalattention.domain.services.ClinicalConsultationQueryService;
 import com.nexoshift.petcarehub.clinicalattention.interfaces.rest.resources.AddClinicalFindingResource;
 import com.nexoshift.petcarehub.clinicalattention.interfaces.rest.resources.CancelClinicalConsultationResource;
+import com.nexoshift.petcarehub.clinicalattention.interfaces.rest.resources.ChangeTreatmentStatusResource;
 import com.nexoshift.petcarehub.clinicalattention.interfaces.rest.resources.ClinicalConsultationResource;
 import com.nexoshift.petcarehub.clinicalattention.interfaces.rest.resources.CreateClinicalConsultationResource;
 import com.nexoshift.petcarehub.clinicalattention.interfaces.rest.resources.ReevaluateDiagnosisResource;
@@ -32,6 +37,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -44,6 +50,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Clinical consultations. Every endpoint requires ROLE_VETERINARIAN, except GET /{id}. */
@@ -76,6 +83,21 @@ public class ClinicalConsultationsController {
                     .created(URI.create("/api/v1/clinical-consultations/" + consultation.getId()))
                     .body(toResource(consultation)))
             .orElseGet(() -> ResponseEntity.badRequest().build());
+  }
+
+  /** Agenda of the clinic: every consultation, newest first. Use status=CREATED for the waiting room. */
+  @GetMapping(params = "clinicId")
+  @Operation(summary = "Agenda of a clinic: its consultations, newest first, optional status filter "
+          + "(only veterinarians of that clinic)")
+  public ResponseEntity<List<ClinicalConsultationResource>> getClinicalConsultationsByClinicId(
+          @RequestParam Long clinicId,
+          @RequestParam(required = false) ConsultationStatus status,
+          @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    var consultations = queryService.handle(
+            new GetClinicalConsultationsByClinicIdQuery(clinicId, status, currentUser.getId()));
+    return ResponseEntity.ok(consultations.stream()
+            .map(ClinicalConsultationsController::toResource)
+            .toList());
   }
 
   /**
@@ -142,6 +164,28 @@ public class ClinicalConsultationsController {
     return respond(HttpStatus.CREATED, commandService.handle(
             RegisterTreatmentCommandFromResourceAssembler.toCommandFromResource(
                     consultationId, currentUser.getId(), resource)));
+  }
+
+  @PutMapping("/{consultationId}/treatments/{treatmentId}/complete")
+  @Operation(summary = "Mark an ACTIVE treatment as COMPLETED (reason optional)")
+  public ResponseEntity<ClinicalConsultationResource> completeTreatment(
+          @PathVariable Long consultationId, @PathVariable Long treatmentId,
+          @Valid @RequestBody(required = false) ChangeTreatmentStatusResource resource,
+          @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    return respond(HttpStatus.OK, commandService.handle(new ChangeTreatmentStatusCommand(
+            consultationId, treatmentId, currentUser.getId(), TreatmentStatus.COMPLETED,
+            resource == null ? null : resource.reason())));
+  }
+
+  @PutMapping("/{consultationId}/treatments/{treatmentId}/suspend")
+  @Operation(summary = "Suspend an ACTIVE treatment (reason required)")
+  public ResponseEntity<ClinicalConsultationResource> suspendTreatment(
+          @PathVariable Long consultationId, @PathVariable Long treatmentId,
+          @Valid @RequestBody(required = false) ChangeTreatmentStatusResource resource,
+          @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    return respond(HttpStatus.OK, commandService.handle(new ChangeTreatmentStatusCommand(
+            consultationId, treatmentId, currentUser.getId(), TreatmentStatus.SUSPENDED,
+            resource == null ? null : resource.reason())));
   }
 
   @PostMapping("/{consultationId}/prescriptions")

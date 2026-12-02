@@ -9,11 +9,15 @@ import java.time.Instant;
  * @param clinicId the clinic identifier
  * @param petId the pet identifier
  * @param registeredAt the registration timestamp
+ * @param dischargedAt when the clinic discharged the patient, null while active
+ * @param dischargeReason why it was discharged (optional)
  */
 public record ClinicPatientResource(
         Long id,
         Long clinicId,
         Long petId,
-        Instant registeredAt
+        Instant registeredAt,
+        Instant dischargedAt,
+        String dischargeReason
 ) {
 }
