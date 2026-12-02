@@ -10,6 +10,7 @@ import com.nexoshift.petcarehub.medicalhistory.domain.model.entities.Vaccination
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.HistoryEntryType;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.ReporterType;
+import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.UpcomingVaccination;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.VisibleMedicalHistory;
 import com.nexoshift.petcarehub.shared.domain.model.aggregates.AuditableAbstractAggregateRoot;
 import jakarta.persistence.AttributeOverride;
@@ -24,10 +25,15 @@ import jakarta.persistence.OrderBy;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Aggregate Root of Medical History (HistoriaClinica): the longitudinal record of one pet,
@@ -118,6 +124,33 @@ public class MedicalHistory extends AuditableAbstractAggregateRoot<MedicalHistor
         getVaccinations().stream().filter(record -> canSeeClinic.test(record.getClinicId()))
             .toList(),
         getEntries().stream().filter(entry -> canSeeClinic.test(entry.getClinicId())).toList());
+  }
+
+  /**
+   * Boosters due up to {@code today + days} (overdue ones included), soonest first.
+   *
+   * <p>Only the LATEST dose of each vaccine counts (same name, ignoring case and spaces): if the
+   * pet already got the booster, the old dose is no longer due. The latest dose is taken from
+   * all clinics and then shown only if the requester may see that clinic, so a clinic never
+   * learns about the records of another one.
+   */
+  public List<UpcomingVaccination> upcomingVaccinations(LocalDate today, int days,
+      Predicate<Long> canSeeClinic) {
+    var limit = today.plusDays(days);
+    Map<String, Optional<VaccinationRecord>> latestByVaccine = vaccinations.stream()
+        .collect(Collectors.groupingBy(
+            record -> record.getVaccineName().trim().toLowerCase(Locale.ROOT),
+            Collectors.maxBy(Comparator.comparing(VaccinationRecord::getAppliedOn)
+                .thenComparing(record -> record.getId() == null ? Long.MAX_VALUE
+                    : record.getId()))));
+    return latestByVaccine.values().stream()
+        .flatMap(Optional::stream)
+        .filter(record -> record.getNextDoseOn() != null)
+        .filter(record -> !record.getNextDoseOn().isAfter(limit))
+        .filter(record -> canSeeClinic.test(record.getClinicId()))
+        .sorted(Comparator.comparing(VaccinationRecord::getNextDoseOn))
+        .map(record -> new UpcomingVaccination(getPetIdValue(), record))
+        .toList();
   }
 
   public Long getPetIdValue() {

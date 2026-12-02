@@ -4,15 +4,20 @@ import com.nexoshift.petcarehub.iam.infrastructure.authorization.sfs.model.UserD
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordAllergyCommand;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordVaccinationCommand;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.queries.GetMedicalHistoryByPetIdQuery;
+import com.nexoshift.petcarehub.medicalhistory.domain.model.queries.GetUpcomingVaccinationsByPetIdQuery;
+import com.nexoshift.petcarehub.medicalhistory.domain.model.queries.UpcomingVaccinationsWindow;
 import com.nexoshift.petcarehub.medicalhistory.domain.services.MedicalHistoryCommandService;
 import com.nexoshift.petcarehub.medicalhistory.domain.services.MedicalHistoryQueryService;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.MedicalHistoryResource;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.RecordAllergyResource;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.RecordVaccinationResource;
+import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.UpcomingVaccinationResource;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.transform.MedicalHistoryResourceFromEntityAssembler;
+import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.transform.UpcomingVaccinationResourceFromValueAssembler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +28,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -49,6 +55,19 @@ public class MedicalHistoryController {
     var history = queryService.handle(
         new GetMedicalHistoryByPetIdQuery(petId, currentUser.getId()));
     return ResponseEntity.ok(MedicalHistoryResourceFromEntityAssembler.toResourceFromEntity(history));
+  }
+
+  @GetMapping("/upcoming-vaccinations")
+  @Operation(summary = "Boosters due in the next days (default 30, max 365), overdue included, "
+      + "soonest first (owner or treating veterinarian)")
+  public ResponseEntity<List<UpcomingVaccinationResource>> getUpcomingVaccinations(
+      @PathVariable Long petId,
+      @RequestParam(defaultValue = "" + UpcomingVaccinationsWindow.DEFAULT_DAYS) int days,
+      @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    var upcoming = queryService.handle(
+        new GetUpcomingVaccinationsByPetIdQuery(petId, currentUser.getId(), days));
+    return ResponseEntity.ok(upcoming.stream()
+        .map(UpcomingVaccinationResourceFromValueAssembler::toResource).toList());
   }
 
   @PostMapping(value = "/allergies", consumes = MediaType.APPLICATION_JSON_VALUE)
