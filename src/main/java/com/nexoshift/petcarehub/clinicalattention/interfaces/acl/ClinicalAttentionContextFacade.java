@@ -27,4 +27,7 @@ public interface ClinicalAttentionContextFacade {
 
   /** Summaries of the COMPLETED consultations of a pet, newest first. No permission check. */
   List<ConsultationSummary> fetchCompletedConsultationSummariesByPetId(Long petId);
+
+  /** True when the pet has a CREATED or IN_PROGRESS consultation in that clinic. */
+  boolean hasOpenConsultationInClinic(Long petId, Long clinicId);
 }

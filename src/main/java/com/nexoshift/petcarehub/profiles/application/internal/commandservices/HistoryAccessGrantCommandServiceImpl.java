@@ -63,7 +63,7 @@ public class HistoryAccessGrantCommandServiceImpl implements HistoryAccessGrantC
         }
         var petId = new PetId(command.petId());
         var clinicId = new ClinicId(command.clinicId());
-        if (!clinicPatientRepository.existsByClinicIdAndPetId(clinicId, petId)) {
+        if (!clinicPatientRepository.existsByClinicIdAndPetIdAndDischargedAtIsNull(clinicId, petId)) {
             throw new ConflictException(
                     "The pet is not a patient of this clinic: share the pet code with it first");
         }

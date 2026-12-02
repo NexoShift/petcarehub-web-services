@@ -21,7 +21,9 @@ public class ClinicPatientResourceFromEntityAssembler {
                 entity.getId(),
                 entity.getClinicId().clinicId(),
                 entity.getPetId().petId(),
-                entity.getRegisteredAt()
+                entity.getRegisteredAt(),
+                entity.getDischargedAt(),
+                entity.getDischargeReason()
         );
     }
 }

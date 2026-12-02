@@ -137,7 +137,7 @@ public class PetOwnerQueryServiceImpl implements PetOwnerQueryService {
 
         for (var pet : pets) {
 
-            var clinicPatients = clinicPatientRepository.findByPetId(
+            var clinicPatients = clinicPatientRepository.findByPetIdAndDischargedAtIsNull(
                     new PetId(pet.getId()));
 
             for (var clinicPatient : clinicPatients) {

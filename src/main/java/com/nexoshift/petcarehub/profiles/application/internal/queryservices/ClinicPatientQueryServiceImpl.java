@@ -112,7 +112,7 @@ public class ClinicPatientQueryServiceImpl implements ClinicPatientQueryService 
 
         validateClinicStaff(query.clinicId());
 
-        var clinicPatients = clinicPatientRepository.findByClinicId(
+        var clinicPatients = clinicPatientRepository.findByClinicIdAndDischargedAtIsNull(
                 new ClinicId(query.clinicId())
         );
 
@@ -134,7 +134,7 @@ public class ClinicPatientQueryServiceImpl implements ClinicPatientQueryService 
 
         validatePetOwner(query.petId());
 
-        var clinicPatients = clinicPatientRepository.findByPetId(
+        var clinicPatients = clinicPatientRepository.findByPetIdAndDischargedAtIsNull(
                 new PetId(query.petId())
         );
 
