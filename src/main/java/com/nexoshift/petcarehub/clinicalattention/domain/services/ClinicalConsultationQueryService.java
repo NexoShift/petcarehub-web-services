@@ -3,6 +3,7 @@ package com.nexoshift.petcarehub.clinicalattention.domain.services;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetAuthorizedClinicalConsultationByIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationByIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByClinicIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByPetIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByVeterinarianIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetCompletedClinicalConsultationsByPetIdQuery;
@@ -22,4 +23,7 @@ public interface ClinicalConsultationQueryService {
   List<ClinicalConsultation> handle(GetClinicalConsultationsByVeterinarianIdQuery query);
 
   List<ClinicalConsultation> handle(GetCompletedClinicalConsultationsByPetIdQuery query);
+
+  /** Agenda of a clinic; ForbiddenException when the requester is not a vet of that clinic. */
+  List<ClinicalConsultation> handle(GetClinicalConsultationsByClinicIdQuery query);
 }

@@ -5,6 +5,7 @@ import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.PetNotFoundE
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetAuthorizedClinicalConsultationByIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationByIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByClinicIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByPetIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByVeterinarianIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetCompletedClinicalConsultationsByPetIdQuery;
@@ -100,6 +101,22 @@ public class ClinicalConsultationQueryServiceImpl implements ClinicalConsultatio
   public List<ClinicalConsultation> handle(GetClinicalConsultationsByVeterinarianIdQuery query) {
     return consultationRepository.findAllByVeterinarianIdOrderByCreatedAtDesc(
             new VeterinarianId(query.veterinarianId()));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<ClinicalConsultation> handle(GetClinicalConsultationsByClinicIdQuery query) {
+    var clinicId = new ClinicId(query.clinicId());
+    if (!requesterClinic(query.requesterUserId()).map(clinicId::equals).orElse(false)) {
+      throw new ForbiddenException("Only a veterinarian of the clinic can see its agenda");
+    }
+    var consultations = consultationRepository.findAllByClinicIdOrderByCreatedAtDesc(clinicId);
+    if (query.status() == null) {
+      return consultations;
+    }
+    return consultations.stream()
+            .filter(consultation -> consultation.getStatus() == query.status())
+            .toList();
   }
 
   /** A consultation: its owner, its clinic, or another clinic with the owner's permission. */
