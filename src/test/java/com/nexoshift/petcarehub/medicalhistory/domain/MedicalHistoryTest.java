@@ -86,4 +86,59 @@ class MedicalHistoryTest {
     assertThatThrownBy(() -> new RecordAllergyCommand(5L, 10L, "Chicken", null, null, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  // ------------------------------------------------ upcoming vaccinations (2.2.0)
+
+  private static RecordVaccinationCommand vaccine(String name, LocalDate appliedOn,
+                                                  LocalDate next) {
+    return new RecordVaccinationCommand(5L, 10L, name, 1, appliedOn, next, null, null);
+  }
+
+  @Test
+  @DisplayName("Upcoming: boosters in the window and overdue ones, soonest first")
+  void upcomingInWindow() {
+    var history = new MedicalHistory(5L);
+    var today = LocalDate.of(2026, 12, 2);
+    history.recordVaccination(vaccine("Rabies", today.minusYears(1), today.plusDays(10)), 100L, 3L);
+    history.recordVaccination(vaccine("Parvovirus", today.minusYears(1), today.minusDays(5)),
+        100L, 3L);
+    history.recordVaccination(vaccine("Leptospirosis", today.minusMonths(1), today.plusDays(90)),
+        100L, 3L);
+    history.recordVaccination(vaccine("Distemper", today.minusMonths(1), null), 100L, 3L);
+
+    var upcoming = history.upcomingVaccinations(today, 30, clinic -> true);
+
+    assertThat(upcoming).extracting(item -> item.vaccination().getVaccineName())
+        .containsExactly("Parvovirus", "Rabies");
+    assertThat(upcoming.get(0).isOverdue(today)).isTrue();
+    assertThat(upcoming.get(0).daysUntilDue(today)).isEqualTo(-5);
+    assertThat(upcoming.get(1).daysUntilDue(today)).isEqualTo(10);
+    assertThat(upcoming.get(1).petId()).isEqualTo(5L);
+    assertThat(history.upcomingVaccinations(today, 120, clinic -> true)).hasSize(3);
+  }
+
+  @Test
+  @DisplayName("Upcoming: only the latest dose of each vaccine counts (name ignoring case)")
+  void upcomingLatestDose() {
+    var history = new MedicalHistory(5L);
+    var today = LocalDate.of(2026, 12, 2);
+    history.recordVaccination(vaccine("Rabies", today.minusYears(1), today.minusDays(3)), 100L, 3L);
+    history.recordVaccination(vaccine(" rabies ", today.minusDays(2), today.plusYears(1)), 100L,
+        3L);
+
+    assertThat(history.upcomingVaccinations(today, 30, clinic -> true)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("Upcoming: a booster applied in a clinic the requester cannot see hides the old one")
+  void upcomingOtherClinic() {
+    var history = new MedicalHistory(5L);
+    var today = LocalDate.of(2026, 12, 2);
+    history.recordVaccination(vaccine("Rabies", today.minusYears(1), today.plusDays(5)), 100L, 3L);
+    history.recordVaccination(vaccine("Rabies", today.minusDays(1), today.plusDays(20)), 200L, 4L);
+
+    assertThat(history.upcomingVaccinations(today, 30, Long.valueOf(3L)::equals)).isEmpty();
+    assertThat(history.upcomingVaccinations(today, 30, Long.valueOf(4L)::equals))
+        .extracting(item -> item.vaccination().getClinicId()).containsExactly(4L);
+  }
 }

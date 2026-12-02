@@ -78,6 +78,22 @@ public class MedicalHistoryAccessGuard {
             "Only a veterinarian of a clinic where the pet is a patient can record vaccinations"));
   }
 
+  /** The user is a veterinarian of that clinic; 403 otherwise. */
+  public void requireVeterinarianOfClinic(Long userId, Long clinicId) {
+    var isVeterinarianOfClinic = profiles.fetchVeterinarianIdByUserId(userId)
+        .flatMap(profiles::fetchClinicIdByVeterinarianId)
+        .map(clinicId::equals)
+        .orElse(false);
+    if (!isVeterinarianOfClinic) {
+      throw new MedicalHistoryAccessDeniedException(
+          "Only a veterinarian of the clinic can see its upcoming vaccinations");
+    }
+  }
+
+  public boolean isPatientOfClinic(Long clinicId, Long petId) {
+    return profiles.isPetPatientOfClinic(clinicId, petId);
+  }
+
   private boolean isOwner(Long userId, Long petId) {
     return profiles.fetchOwnerUserIdByPetId(petId).map(userId::equals).orElse(false);
   }
