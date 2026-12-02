@@ -1,5 +1,6 @@
 package com.nexoshift.petcarehub.medicalhistory.domain.model.aggregates;
 
+import com.nexoshift.petcarehub.medicalhistory.domain.exceptions.MedicalRecordNotFoundException;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordAllergyCommand;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordConsultationCompletedCommand;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordExamResultValidatedCommand;
@@ -38,7 +39,8 @@ import java.util.stream.Collectors;
 /**
  * Aggregate Root of Medical History (HistoriaClinica): the longitudinal record of one pet,
  * centred on the pet and not on a clinic. It is append-only: allergies, vaccinations and entries
- * are added and never changed or deleted. Entries only keep references to the consultations and
+ * are added and never changed or deleted. An allergy or vaccination entered by mistake is
+ * VOIDED: it stays stored for audit but leaves the history, the reminders and the AI context. Entries only keep references to the consultations and
  * exams of the other contexts.
  */
 @Entity
@@ -90,6 +92,33 @@ public class MedicalHistory extends AuditableAbstractAggregateRoot<MedicalHistor
     return vaccination;
   }
 
+  /** Voids an allergy of this history (404 if it is not here, 409 if already voided). */
+  public Allergy voidAllergy(Long allergyId, String reason, Long userId) {
+    var allergy = allergies.stream()
+        .filter(candidate -> candidate.getId() != null && candidate.getId().equals(allergyId))
+        .findFirst()
+        .orElseThrow(() -> new MedicalRecordNotFoundException("allergy", getPetIdValue(),
+            allergyId));
+    allergy.voidRecord(reason, userId);
+    return allergy;
+  }
+
+  /** The vaccination, to check who may void it before calling {@link #voidVaccination}. */
+  public VaccinationRecord findVaccination(Long vaccinationId) {
+    return vaccinations.stream()
+        .filter(candidate -> candidate.getId() != null
+            && candidate.getId().equals(vaccinationId))
+        .findFirst()
+        .orElseThrow(() -> new MedicalRecordNotFoundException("vaccination", getPetIdValue(),
+            vaccinationId));
+  }
+
+  public VaccinationRecord voidVaccination(Long vaccinationId, String reason, Long userId) {
+    var vaccination = findVaccination(vaccinationId);
+    vaccination.voidRecord(reason, userId);
+    return vaccination;
+  }
+
   /** Adds the completed consultation once; a repeated event is ignored. */
   public void recordConsultationCompleted(RecordConsultationCompletedCommand command) {
     if (hasEntry(HistoryEntryType.CONSULTATION_COMPLETED, command.consultationId())) {
@@ -115,13 +144,22 @@ public class MedicalHistory extends AuditableAbstractAggregateRoot<MedicalHistor
   }
 
   /**
-   * What the requester may see. Allergies always stay: hiding one could harm the pet.
+   * What the requester may see. Allergies always stay: hiding one could harm the pet. Voided
+   * records are left out.
    *
    * @param canSeeClinic true for the clinics whose records the requester may see
    */
   public VisibleMedicalHistory visibleTo(Predicate<Long> canSeeClinic) {
-    return new VisibleMedicalHistory(getPetIdValue(), getAllergies(),
-        getVaccinations().stream().filter(record -> canSeeClinic.test(record.getClinicId()))
+    return visibleTo(canSeeClinic, false);
+  }
+
+  /** Same, and with {@code includeVoided} also the voided allergies and vaccinations (audit). */
+  public VisibleMedicalHistory visibleTo(Predicate<Long> canSeeClinic, boolean includeVoided) {
+    return new VisibleMedicalHistory(getPetIdValue(),
+        getAllergies().stream().filter(record -> includeVoided || !record.isVoided()).toList(),
+        getVaccinations().stream()
+            .filter(record -> includeVoided || !record.isVoided())
+            .filter(record -> canSeeClinic.test(record.getClinicId()))
             .toList(),
         getEntries().stream().filter(entry -> canSeeClinic.test(entry.getClinicId())).toList());
   }
@@ -129,7 +167,7 @@ public class MedicalHistory extends AuditableAbstractAggregateRoot<MedicalHistor
   /**
    * Boosters due up to {@code today + days} (overdue ones included), soonest first.
    *
-   * <p>Only the LATEST dose of each vaccine counts (same name, ignoring case and spaces): if the
+   * <p>Voided doses are ignored. Only the LATEST dose of each vaccine counts (same name, ignoring case and spaces): if the
    * pet already got the booster, the old dose is no longer due. The latest dose is taken from
    * all clinics and then shown only if the requester may see that clinic, so a clinic never
    * learns about the records of another one.
@@ -138,6 +176,7 @@ public class MedicalHistory extends AuditableAbstractAggregateRoot<MedicalHistor
       Predicate<Long> canSeeClinic) {
     var limit = today.plusDays(days);
     Map<String, Optional<VaccinationRecord>> latestByVaccine = vaccinations.stream()
+        .filter(record -> !record.isVoided())
         .collect(Collectors.groupingBy(
             record -> record.getVaccineName().trim().toLowerCase(Locale.ROOT),
             Collectors.maxBy(Comparator.comparing(VaccinationRecord::getAppliedOn)
@@ -155,6 +194,11 @@ public class MedicalHistory extends AuditableAbstractAggregateRoot<MedicalHistor
 
   public Long getPetIdValue() {
     return petId.petId();
+  }
+
+  /** Active (not voided) allergies, for other contexts such as the AI assistant. */
+  public List<Allergy> getActiveAllergies() {
+    return allergies.stream().filter(allergy -> !allergy.isVoided()).toList();
   }
 
   public List<Allergy> getAllergies() {

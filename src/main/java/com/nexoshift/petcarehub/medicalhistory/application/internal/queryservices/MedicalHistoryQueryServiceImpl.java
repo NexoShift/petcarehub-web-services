@@ -37,7 +37,7 @@ public class MedicalHistoryQueryServiceImpl implements MedicalHistoryQueryServic
     var canSeeClinic = accessGuard.requireVisibleClinics(query.requesterUserId(), query.petId());
     return repository.findByPetId(query.petId())
         .orElseGet(() -> new MedicalHistory(query.petId()))
-        .visibleTo(canSeeClinic);
+        .visibleTo(canSeeClinic, query.includeVoided());
   }
 
   @Override

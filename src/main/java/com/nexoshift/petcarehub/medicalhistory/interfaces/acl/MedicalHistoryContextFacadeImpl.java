@@ -19,7 +19,7 @@ public class MedicalHistoryContextFacadeImpl implements MedicalHistoryContextFac
   @Transactional(readOnly = true)
   public List<String> fetchAllergySummariesByPetId(Long petId) {
     return repository.findByPetId(petId)
-        .map(history -> history.getAllergies().stream()
+        .map(history -> history.getActiveAllergies().stream()
             .map(allergy -> allergy.getAllergen() + " (" + allergy.getSeverity() + ")"
                 + (allergy.getReaction() == null ? "" : ": " + allergy.getReaction()))
             .toList())

@@ -3,6 +3,8 @@ package com.nexoshift.petcarehub.medicalhistory.interfaces.rest.controllers;
 import com.nexoshift.petcarehub.iam.infrastructure.authorization.sfs.model.UserDetailsImpl;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordAllergyCommand;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.RecordVaccinationCommand;
+import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.VoidAllergyCommand;
+import com.nexoshift.petcarehub.medicalhistory.domain.model.commands.VoidVaccinationCommand;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.queries.GetMedicalHistoryByPetIdQuery;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.queries.GetUpcomingVaccinationsByPetIdQuery;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.queries.UpcomingVaccinationsWindow;
@@ -12,6 +14,7 @@ import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.Medical
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.RecordAllergyResource;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.RecordVaccinationResource;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.UpcomingVaccinationResource;
+import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.resources.VoidMedicalRecordResource;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.transform.MedicalHistoryResourceFromEntityAssembler;
 import com.nexoshift.petcarehub.medicalhistory.interfaces.rest.transform.UpcomingVaccinationResourceFromValueAssembler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,6 +29,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -51,9 +55,11 @@ public class MedicalHistoryController {
   @GetMapping
   @Operation(summary = "Get the medical history of a pet (owner or treating veterinarian)")
   public ResponseEntity<MedicalHistoryResource> getMedicalHistory(
-      @PathVariable Long petId, @AuthenticationPrincipal UserDetailsImpl currentUser) {
+      @PathVariable Long petId,
+      @RequestParam(defaultValue = "false") boolean includeVoided,
+      @AuthenticationPrincipal UserDetailsImpl currentUser) {
     var history = queryService.handle(
-        new GetMedicalHistoryByPetIdQuery(petId, currentUser.getId()));
+        new GetMedicalHistoryByPetIdQuery(petId, currentUser.getId(), includeVoided));
     return ResponseEntity.ok(MedicalHistoryResourceFromEntityAssembler.toResourceFromEntity(history));
   }
 
@@ -95,5 +101,33 @@ public class MedicalHistoryController {
     var history = queryService.handle(new GetMedicalHistoryByPetIdQuery(petId, currentUser.getId()));
     return new ResponseEntity<>(
         MedicalHistoryResourceFromEntityAssembler.toResourceFromEntity(history), HttpStatus.CREATED);
+  }
+
+  @PutMapping(value = "/allergies/{allergyId}/void", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @Operation(summary = "Void an allergy entered by mistake (the owner who reported it or a "
+      + "treating veterinarian). It stays stored for audit (?includeVoided=true)")
+  public ResponseEntity<MedicalHistoryResource> voidAllergy(
+      @PathVariable Long petId, @PathVariable Long allergyId,
+      @Valid @RequestBody VoidMedicalRecordResource resource,
+      @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    commandService.handle(
+        new VoidAllergyCommand(petId, allergyId, currentUser.getId(), resource.reason()));
+    var history = queryService.handle(new GetMedicalHistoryByPetIdQuery(petId, currentUser.getId()));
+    return ResponseEntity.ok(MedicalHistoryResourceFromEntityAssembler.toResourceFromEntity(history));
+  }
+
+  @PutMapping(value = "/vaccinations/{vaccinationId}/void",
+      consumes = MediaType.APPLICATION_JSON_VALUE)
+  @PreAuthorize("hasRole('VETERINARIAN')")
+  @Operation(summary = "Void a vaccination entered by mistake (veterinarian of the clinic that "
+      + "recorded it). It stays stored for audit (?includeVoided=true)")
+  public ResponseEntity<MedicalHistoryResource> voidVaccination(
+      @PathVariable Long petId, @PathVariable Long vaccinationId,
+      @Valid @RequestBody VoidMedicalRecordResource resource,
+      @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    commandService.handle(
+        new VoidVaccinationCommand(petId, vaccinationId, currentUser.getId(), resource.reason()));
+    var history = queryService.handle(new GetMedicalHistoryByPetIdQuery(petId, currentUser.getId()));
+    return ResponseEntity.ok(MedicalHistoryResourceFromEntityAssembler.toResourceFromEntity(history));
   }
 }
