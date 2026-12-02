@@ -1,6 +1,7 @@
 package com.nexoshift.petcarehub.clinicalattention.domain.repositories;
 
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
 import java.util.List;
@@ -22,4 +23,7 @@ public interface ClinicalConsultationRepository {
   /** Newest first. */
   List<ClinicalConsultation> findAllByVeterinarianIdOrderByCreatedAtDesc(
       VeterinarianId veterinarianId);
+
+  /** Agenda of a clinic, newest first. */
+  List<ClinicalConsultation> findAllByClinicIdOrderByCreatedAtDesc(ClinicId clinicId);
 }

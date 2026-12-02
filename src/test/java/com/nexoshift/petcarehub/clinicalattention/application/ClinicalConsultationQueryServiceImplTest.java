@@ -6,7 +6,9 @@ import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.Clinic
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CreateClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetAuthorizedClinicalConsultationByIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationByIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByClinicIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByPetIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultationStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByVeterinarianIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
 import com.nexoshift.petcarehub.clinicalattention.support.FakeExternalProfilesService;
@@ -238,5 +240,38 @@ class ClinicalConsultationQueryServiceImplTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new GetClinicalConsultationsByVeterinarianIdQuery(-1L))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  // ------------------------------------------------ agenda de la clínica (2.2.0)
+
+  @Test
+  @DisplayName("Agenda: any vet of the clinic sees all its consultations, newest first")
+  void clinicAgenda() {
+    var result = service.handle(
+        new GetClinicalConsultationsByClinicIdQuery(CLINIC_ID, null, OTHER_USER_ID));
+
+    assertThat(result).extracting(ClinicalConsultation::getId)
+        .containsExactly(otherPetConsultationId, secondId, firstId);
+  }
+
+  @Test
+  @DisplayName("Agenda: the status filter keeps only that status")
+  void clinicAgendaByStatus() {
+    repository.findById(firstId).orElseThrow().start();
+
+    assertThat(service.handle(new GetClinicalConsultationsByClinicIdQuery(
+        CLINIC_ID, ConsultationStatus.IN_PROGRESS, USER_ID)))
+        .extracting(ClinicalConsultation::getId).containsExactly(firstId);
+    assertThat(service.handle(new GetClinicalConsultationsByClinicIdQuery(
+        CLINIC_ID, ConsultationStatus.CREATED, USER_ID))).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("Agenda: a vet of another clinic or a non-vet gets 403")
+  void clinicAgendaForbidden() {
+    assertThatThrownBy(() -> service.handle(new GetClinicalConsultationsByClinicIdQuery(
+        CLINIC_ID, null, OTHER_CLINIC_USER_ID))).isInstanceOf(ForbiddenException.class);
+    assertThatThrownBy(() -> service.handle(new GetClinicalConsultationsByClinicIdQuery(
+        CLINIC_ID, null, OWNER_USER_ID))).isInstanceOf(ForbiddenException.class);
   }
 }

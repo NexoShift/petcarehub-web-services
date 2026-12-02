@@ -7,6 +7,8 @@ import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ChangeTr
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CompleteClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.StartClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetAuthorizedClinicalConsultationByIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByClinicIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultationStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.TreatmentStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.services.ClinicalConsultationCommandService;
 import com.nexoshift.petcarehub.clinicalattention.domain.services.ClinicalConsultationQueryService;
@@ -35,6 +37,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -47,6 +50,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Clinical consultations. Every endpoint requires ROLE_VETERINARIAN, except GET /{id}. */
@@ -79,6 +83,21 @@ public class ClinicalConsultationsController {
                     .created(URI.create("/api/v1/clinical-consultations/" + consultation.getId()))
                     .body(toResource(consultation)))
             .orElseGet(() -> ResponseEntity.badRequest().build());
+  }
+
+  /** Agenda of the clinic: every consultation, newest first. Use status=CREATED for the waiting room. */
+  @GetMapping(params = "clinicId")
+  @Operation(summary = "Agenda of a clinic: its consultations, newest first, optional status filter "
+          + "(only veterinarians of that clinic)")
+  public ResponseEntity<List<ClinicalConsultationResource>> getClinicalConsultationsByClinicId(
+          @RequestParam Long clinicId,
+          @RequestParam(required = false) ConsultationStatus status,
+          @AuthenticationPrincipal UserDetailsImpl currentUser) {
+    var consultations = queryService.handle(
+            new GetClinicalConsultationsByClinicIdQuery(clinicId, status, currentUser.getId()));
+    return ResponseEntity.ok(consultations.stream()
+            .map(ClinicalConsultationsController::toResource)
+            .toList());
   }
 
   /**

@@ -1,6 +1,7 @@
 package com.nexoshift.petcarehub.clinicalattention.support;
 
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
 import com.nexoshift.petcarehub.clinicalattention.domain.repositories.ClinicalConsultationRepository;
@@ -57,6 +58,14 @@ public class InMemoryClinicalConsultationRepository implements ClinicalConsultat
       VeterinarianId veterinarianId) {
     return store.values().stream()
         .filter(consultation -> consultation.getVeterinarianId().equals(veterinarianId))
+        .sorted(Comparator.comparing(ClinicalConsultation::getId).reversed())
+        .toList();
+  }
+
+  @Override
+  public List<ClinicalConsultation> findAllByClinicIdOrderByCreatedAtDesc(ClinicId clinicId) {
+    return store.values().stream()
+        .filter(consultation -> consultation.getClinicId().equals(clinicId))
         .sorted(Comparator.comparing(ClinicalConsultation::getId).reversed())
         .toList();
   }
