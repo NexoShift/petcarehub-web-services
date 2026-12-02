@@ -11,6 +11,7 @@ public final class MedicalHistoryFieldLimits {
   public static final int MAX_DOSE_NUMBER = 20;
   public static final int ENTRY_SUMMARY = 500;
   public static final int EXAM_TYPE = 30;
+  public static final int VOID_REASON = 500;
 
   private MedicalHistoryFieldLimits() {
   }

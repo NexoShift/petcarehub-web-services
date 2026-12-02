@@ -27,14 +27,14 @@ public final class MedicalHistoryResourceFromEntityAssembler {
   private static AllergyResource toResource(Allergy allergy) {
     return new AllergyResource(allergy.getId(), allergy.getAllergen(), allergy.getReaction(),
         allergy.getSeverity(), allergy.getNotes(), allergy.getReportedBy(),
-        allergy.getRecordedAt());
+        allergy.getRecordedAt(), allergy.getVoidedAt(), allergy.getVoidReason());
   }
 
   private static VaccinationResource toResource(VaccinationRecord vaccination) {
     return new VaccinationResource(vaccination.getId(), vaccination.getVaccineName(),
         vaccination.getDoseNumber(), vaccination.getAppliedOn(), vaccination.getNextDoseOn(),
         vaccination.getBatchNumber(), vaccination.getNotes(), vaccination.getVeterinarianId(),
-        vaccination.getClinicId());
+        vaccination.getClinicId(), vaccination.getVoidedAt(), vaccination.getVoidReason());
   }
 
   private static MedicalHistoryEntryResource toResource(MedicalHistoryEntry entry) {

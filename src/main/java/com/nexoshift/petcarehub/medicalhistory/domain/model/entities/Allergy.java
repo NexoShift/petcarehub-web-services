@@ -1,5 +1,6 @@
 package com.nexoshift.petcarehub.medicalhistory.domain.model.entities;
 
+import com.nexoshift.petcarehub.medicalhistory.domain.exceptions.MedicalRecordAlreadyVoidedException;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.AllergySeverity;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.MedicalHistoryFieldLimits;
 import com.nexoshift.petcarehub.medicalhistory.domain.model.valueobjects.ReporterType;
@@ -11,7 +12,7 @@ import jakarta.persistence.Enumerated;
 
 import java.time.Instant;
 
-/** Known allergy of the pet (Alergia). Records are never changed or deleted. */
+/** Known allergy of the pet (Alergia). Records are never deleted; a mistake is voided. */
 @Entity
 public class Allergy extends AuditableModel {
 
@@ -37,6 +38,15 @@ public class Allergy extends AuditableModel {
 
   @Column(nullable = false)
   private Instant recordedAt;
+
+  // A record entered by mistake is VOIDED, never deleted: it keeps who, when and why.
+
+  private Instant voidedAt;
+
+  @Column(length = MedicalHistoryFieldLimits.VOID_REASON)
+  private String voidReason;
+
+  private Long voidedByUserId;
 
   protected Allergy() {
   }
@@ -87,5 +97,41 @@ public class Allergy extends AuditableModel {
 
   public Instant getRecordedAt() {
     return recordedAt;
+  }
+
+  /** Marks the record as entered by mistake. It stays stored for audit. */
+  public void voidRecord(String reason, Long userId) {
+    if (isVoided()) {
+      throw new MedicalRecordAlreadyVoidedException(getId());
+    }
+    if (reason == null || reason.isBlank()) {
+      throw new IllegalArgumentException("The reason is required to void a record");
+    }
+    if (reason.trim().length() > MedicalHistoryFieldLimits.VOID_REASON) {
+      throw new IllegalArgumentException("The reason must not exceed "
+          + MedicalHistoryFieldLimits.VOID_REASON + " characters");
+    }
+    if (userId == null) {
+      throw new IllegalArgumentException("User is required");
+    }
+    this.voidedAt = Instant.now();
+    this.voidReason = reason.trim();
+    this.voidedByUserId = userId;
+  }
+
+  public boolean isVoided() {
+    return voidedAt != null;
+  }
+
+  public Instant getVoidedAt() {
+    return voidedAt;
+  }
+
+  public String getVoidReason() {
+    return voidReason;
+  }
+
+  public Long getVoidedByUserId() {
+    return voidedByUserId;
   }
 }
