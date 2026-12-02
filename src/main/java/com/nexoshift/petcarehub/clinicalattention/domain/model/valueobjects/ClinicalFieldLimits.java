@@ -26,6 +26,7 @@ public final class ClinicalFieldLimits {
 
   public static final int TREATMENT_DESCRIPTION = 500;
   public static final int TREATMENT_INSTRUCTION = 500;
+  public static final int TREATMENT_STATUS_REASON = 500;
 
   public static final int PRESCRIPTION_INSTRUCTION = 500;
 

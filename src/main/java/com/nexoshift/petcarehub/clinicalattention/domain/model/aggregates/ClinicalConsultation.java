@@ -2,7 +2,9 @@ package com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates;
 
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.IncompleteConsultationException;
 import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.InvalidConsultationStateException;
+import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.TreatmentNotFoundException;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.AddClinicalFindingCommand;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ChangeTreatmentStatusCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CreateClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ReevaluateDiagnosisCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.RegisterAnamnesisCommand;
@@ -27,6 +29,7 @@ import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.Clin
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultationStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultingRoomId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.PetId;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.TreatmentStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VitalSigns;
 import com.nexoshift.petcarehub.shared.domain.model.aggregates.AuditableAbstractAggregateRoot;
@@ -239,6 +242,29 @@ public class ClinicalConsultation extends AuditableAbstractAggregateRoot<Clinica
     var treatment = new Treatment(command.description(), command.instruction(),
             command.startDate(), command.endDate(), veterinarianId);
     treatments.add(treatment);
+    return treatment;
+  }
+
+  /**
+   * Marks a treatment of this consultation as COMPLETED or SUSPENDED. It can happen after the
+   * consultation was completed (follow-up), but not when the consultation was cancelled.
+   */
+  public Treatment changeTreatmentStatus(ChangeTreatmentStatusCommand command,
+                                         VeterinarianId changedBy) {
+    if (status == ConsultationStatus.CANCELLED) {
+      throw new InvalidConsultationStateException(
+              "The treatments of a cancelled clinical consultation cannot change");
+    }
+    var treatment = treatments.stream()
+            .filter(candidate -> command.treatmentId().equals(candidate.getId()))
+            .findFirst()
+            .orElseThrow(() -> new TreatmentNotFoundException(
+                    getId(), command.treatmentId()));
+    if (command.newStatus() == TreatmentStatus.COMPLETED) {
+      treatment.complete(command.reason(), changedBy);
+    } else {
+      treatment.suspend(command.reason(), changedBy);
+    }
     return treatment;
   }
 
