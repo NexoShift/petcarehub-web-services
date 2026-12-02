@@ -167,4 +167,89 @@ class TreatmentsAndPrescriptionsIntegrationTest {
     assertThat(history.status()).as(history.body()).isEqualTo(200);
     assertThat(history.body()).contains("Metronidazole 250 mg");
   }
+
+  // ------------------------------------------------ status of a treatment (2.2.0)
+
+  private long treatmentId(long consultationId) throws Exception {
+    var reply = api.send(HttpMethod.POST, BASE + "/" + consultationId + "/treatments", vet(),
+        treatmentBody(LocalDate.now(), null));
+    assertThat(reply.status()).as(reply.body()).isEqualTo(201);
+    return Long.parseLong(PetCareApiClient.extract(reply.body(), "\"treatments\":\\[\\{\"id\":(\\d+)"));
+  }
+
+  private String treatmentUrl(long consultationId, long treatmentId, String action) {
+    return BASE + "/" + consultationId + "/treatments/" + treatmentId + "/" + action;
+  }
+
+  @Test
+  @DisplayName("The vet completes a treatment: 200 with status, reason and who changed it")
+  void completeTreatment() throws Exception {
+    var id = consultation(true);
+    var treatmentId = treatmentId(id);
+
+    var reply = api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "complete"), vet(),
+        "{\"reason\": \"Healed\"}");
+
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    assertThat(reply.body()).contains("\"status\":\"COMPLETED\"", "\"statusReason\":\"Healed\"",
+        "\"statusChangedByVeterinarianId\":" + clinic.veterinarianId(), "\"statusChangedAt\":\"");
+  }
+
+  @Test
+  @DisplayName("Complete works without body; a second change is 409")
+  void completeWithoutBodyThenConflict() throws Exception {
+    var id = consultation(true);
+    var treatmentId = treatmentId(id);
+
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "complete"), vet(), null)
+        .status()).isEqualTo(200);
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "suspend"), vet(),
+        "{\"reason\": \"Too late\"}").status()).isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("Suspend needs a reason (400) and then shows SUSPENDED")
+  void suspendTreatment() throws Exception {
+    var id = consultation(true);
+    var treatmentId = treatmentId(id);
+
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "suspend"), vet(), null)
+        .status()).isEqualTo(400);
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "suspend"), vet(),
+        "{\"reason\": \" \"}").status()).isEqualTo(400);
+    var reply = api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "suspend"), vet(),
+        "{\"reason\": \"Allergic reaction\"}");
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    assertThat(reply.body()).contains("\"status\":\"SUSPENDED\"", "Allergic reaction");
+  }
+
+  @Test
+  @DisplayName("Another vet of the same clinic can close the treatment; other clinics and owners cannot")
+  void whoCanChangeTreatment() throws Exception {
+    var id = consultation(true);
+    var treatmentId = treatmentId(id);
+    var otherClinic = api.clinicWithVeterinarian();
+    var colleague = api.addVeterinarian(clinic);
+
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "complete"),
+        otherClinic.holder().token(), null).status()).isEqualTo(403);
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "complete"),
+        owner.owner().token(), null).status()).isEqualTo(403);
+    var reply = api.send(HttpMethod.PUT, treatmentUrl(id, treatmentId, "complete"),
+        colleague.member().token(), null);
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    assertThat(reply.body())
+        .contains("\"statusChangedByVeterinarianId\":" + colleague.veterinarianId());
+  }
+
+  @Test
+  @DisplayName("Unknown treatment or consultation is 404")
+  void unknownTreatment() throws Exception {
+    var id = consultation(true);
+
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(id, 999_999, "complete"), vet(), null)
+        .status()).isEqualTo(404);
+    assertThat(api.send(HttpMethod.PUT, treatmentUrl(999_999, 1, "complete"), vet(), null)
+        .status()).isEqualTo(404);
+  }
 }

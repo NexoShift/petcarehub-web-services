@@ -3,6 +3,7 @@ package com.nexoshift.petcarehub.clinicalattention.domain.services;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.aggregates.ClinicalConsultation;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.AddClinicalFindingCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CancelClinicalConsultationCommand;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ChangeTreatmentStatusCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CompleteClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.CreateClinicalConsultationCommand;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.commands.ReevaluateDiagnosisCommand;
@@ -38,4 +39,7 @@ public interface ClinicalConsultationCommandService {
   Optional<ClinicalConsultation> handle(CompleteClinicalConsultationCommand command);
 
   Optional<ClinicalConsultation> handle(CancelClinicalConsultationCommand command);
+
+  /** Marks a treatment COMPLETED or SUSPENDED. Any active veterinarian of the clinic can do it. */
+  Optional<ClinicalConsultation> handle(ChangeTreatmentStatusCommand command);
 }

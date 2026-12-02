@@ -1,5 +1,6 @@
 package com.nexoshift.petcarehub.clinicalattention.domain.model.entities;
 
+import com.nexoshift.petcarehub.clinicalattention.domain.exceptions.InvalidTreatmentStateException;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ClinicalFieldLimits;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.TreatmentStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.VeterinarianId;
@@ -11,12 +12,17 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 /**
  * Therapeutic plan indicated by the veterinarian during the consultation (for example a diet,
  * cures or physiotherapy). Like every clinical record it is never overwritten (CON-01).
  * {@code endDate} is optional for treatments without a known end.
+ *
+ * <p>It starts ACTIVE. Later a veterinarian of the clinic can mark it COMPLETED (the pet
+ * finished it) or SUSPENDED (stopped early, with a reason). Both are final: the record keeps
+ * when and why its status changed.
  */
 @Entity
 public class Treatment extends AuditableModel {
@@ -40,6 +46,16 @@ public class Treatment extends AuditableModel {
   @AttributeOverride(name = "veterinarianId",
           column = @Column(name = "prescribed_by_veterinarian_id", nullable = false))
   private VeterinarianId prescribedBy;
+
+  @Column(length = ClinicalFieldLimits.TREATMENT_STATUS_REASON)
+  private String statusReason;
+
+  private Instant statusChangedAt;
+
+  @Embedded
+  @AttributeOverride(name = "veterinarianId",
+          column = @Column(name = "status_changed_by_veterinarian_id"))
+  private VeterinarianId statusChangedBy;
 
   protected Treatment() {
   }
@@ -69,6 +85,38 @@ public class Treatment extends AuditableModel {
     this.prescribedBy = prescribedBy;
   }
 
+  /** ACTIVE to COMPLETED. The reason is optional (for example "Healed"). */
+  public void complete(String reason, VeterinarianId changedBy) {
+    changeStatus(TreatmentStatus.COMPLETED, reason, changedBy);
+  }
+
+  /** ACTIVE to SUSPENDED. The reason is required: the next vet must know why it stopped. */
+  public void suspend(String reason, VeterinarianId changedBy) {
+    if (reason == null || reason.isBlank()) {
+      throw new IllegalArgumentException("The reason is required to suspend a treatment");
+    }
+    changeStatus(TreatmentStatus.SUSPENDED, reason, changedBy);
+  }
+
+  private void changeStatus(TreatmentStatus newStatus, String reason, VeterinarianId changedBy) {
+    if (treatmentStatus != TreatmentStatus.ACTIVE) {
+      throw new InvalidTreatmentStateException(
+              "Only an ACTIVE treatment can be " + newStatus + " (current status: "
+                      + treatmentStatus + ")");
+    }
+    if (changedBy == null) {
+      throw new IllegalArgumentException("Veterinarian is required");
+    }
+    this.treatmentStatus = newStatus;
+    this.statusReason = reason == null || reason.isBlank() ? null : reason.trim();
+    this.statusChangedAt = Instant.now();
+    this.statusChangedBy = changedBy;
+  }
+
+  public boolean isActive() {
+    return treatmentStatus == TreatmentStatus.ACTIVE;
+  }
+
   public String getDescription() {
     return description;
   }
@@ -91,5 +139,17 @@ public class Treatment extends AuditableModel {
 
   public VeterinarianId getPrescribedBy() {
     return prescribedBy;
+  }
+
+  public String getStatusReason() {
+    return statusReason;
+  }
+
+  public Instant getStatusChangedAt() {
+    return statusChangedAt;
+  }
+
+  public VeterinarianId getStatusChangedBy() {
+    return statusChangedBy;
   }
 }
