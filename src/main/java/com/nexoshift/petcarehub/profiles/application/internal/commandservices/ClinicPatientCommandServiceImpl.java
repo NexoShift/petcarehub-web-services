@@ -1,13 +1,17 @@
 package com.nexoshift.petcarehub.profiles.application.internal.commandservices;
 
+import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.acl.ClinicalAttentionExternalService;
 import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.acl.IamExternalService;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ClinicNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ClinicPatientAlreadyExistsException;
+import com.nexoshift.petcarehub.profiles.domain.exceptions.ClinicPatientNotFoundException;
+import com.nexoshift.petcarehub.profiles.domain.exceptions.PatientHasOpenConsultationException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.PetArchivedException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.PetNotFoundException;
 import com.nexoshift.petcarehub.profiles.domain.exceptions.ProfileOperationNotAllowedException;
 import com.nexoshift.petcarehub.profiles.domain.model.aggregates.ClinicPatient;
 import com.nexoshift.petcarehub.profiles.domain.model.commands.CreateClinicPatientCommand;
+import com.nexoshift.petcarehub.profiles.domain.model.commands.DischargeClinicPatientCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.profiles.domain.model.valueobjects.PetId;
 import com.nexoshift.petcarehub.profiles.domain.services.ClinicPatientCommandService;
@@ -15,6 +19,7 @@ import com.nexoshift.petcarehub.profiles.infrastructure.persistence.jpa.reposito
 import com.nexoshift.petcarehub.profiles.infrastructure.persistence.jpa.repositories.ClinicRepository;
 import com.nexoshift.petcarehub.profiles.infrastructure.persistence.jpa.repositories.PetRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Implementation of the clinic patient command service.
@@ -29,6 +34,7 @@ public class ClinicPatientCommandServiceImpl implements ClinicPatientCommandServ
     private final ClinicRepository clinicRepository;
     private final PetRepository petRepository;
     private final IamExternalService iamExternalService;
+    private final ClinicalAttentionExternalService clinicalAttentionExternalService;
 
     /**
      * Constructs the clinic patient command service.
@@ -41,12 +47,14 @@ public class ClinicPatientCommandServiceImpl implements ClinicPatientCommandServ
             ClinicPatientRepository clinicPatientRepository,
             ClinicRepository clinicRepository,
             PetRepository petRepository,
-            IamExternalService iamExternalService) {
+            IamExternalService iamExternalService,
+            ClinicalAttentionExternalService clinicalAttentionExternalService) {
 
         this.clinicPatientRepository = clinicPatientRepository;
         this.clinicRepository = clinicRepository;
         this.petRepository = petRepository;
         this.iamExternalService = iamExternalService;
+        this.clinicalAttentionExternalService = clinicalAttentionExternalService;
     }
 
     /**
@@ -57,6 +65,7 @@ public class ClinicPatientCommandServiceImpl implements ClinicPatientCommandServ
      * @return the created clinic patient identifier
      */
     @Override
+    @Transactional
     public Long handle(CreateClinicPatientCommand command) {
 
         var clinic = clinicRepository.findById(command.clinicId())
@@ -95,14 +104,66 @@ public class ClinicPatientCommandServiceImpl implements ClinicPatientCommandServ
         var clinicId = new ClinicId(command.clinicId());
         var petId = new PetId(command.petId());
 
-        if (clinicPatientRepository.existsByClinicIdAndPetId(
-                clinicId, petId)) {
+        var existing = clinicPatientRepository
+                .findFirstByClinicIdAndPetIdOrderByIdDesc(clinicId, petId);
+
+        if (existing.isPresent() && existing.get().isActive()) {
             throw new ClinicPatientAlreadyExistsException(
                     command.clinicId(), command.petId());
+        }
+
+        // A discharged patient that comes back (the owner shared the code again) is readmitted:
+        // the same link, so its history with the clinic stays in one place.
+        if (existing.isPresent()) {
+            existing.get().readmit();
+            return clinicPatientRepository.save(existing.get()).getId();
         }
 
         var clinicPatient = new ClinicPatient(command);
 
         return clinicPatientRepository.save(clinicPatient).getId();
+    }
+
+    /**
+     * Discharges a patient: the clinic stops seeing the pet. Only the clinic admin decides it.
+     *
+     * @param command the discharge command
+     * @return the discharged link, with when and why
+     */
+    @Override
+    @Transactional
+    public ClinicPatient handle(DischargeClinicPatientCommand command) {
+
+        var clinic = clinicRepository.findById(command.clinicId())
+                .orElseThrow(() -> new ClinicNotFoundException(command.clinicId()));
+
+        var authenticatedUserId = iamExternalService.fetchAuthenticatedUserId();
+
+        var isClinicAdmin = iamExternalService.userHasRole(
+                authenticatedUserId, "ROLE_CLINIC_ADMIN");
+
+        var accountId = iamExternalService.fetchAccountIdByUserId(
+                authenticatedUserId);
+
+        if (!isClinicAdmin || !clinic.getAccountId().accountId().equals(accountId)) {
+            throw new ProfileOperationNotAllowedException(
+                    "Only the administrator of the clinic can discharge patients");
+        }
+
+        var clinicPatient = clinicPatientRepository
+                .findFirstByClinicIdAndPetIdOrderByIdDesc(
+                        new ClinicId(command.clinicId()), new PetId(command.petId()))
+                .filter(ClinicPatient::isActive)
+                .orElseThrow(() -> new ClinicPatientNotFoundException(
+                        command.clinicId(), command.petId()));
+
+        if (clinicalAttentionExternalService.hasOpenConsultationInClinic(
+                command.petId(), command.clinicId())) {
+            throw new PatientHasOpenConsultationException(command.clinicId(), command.petId());
+        }
+
+        clinicPatient.discharge(command.reason());
+
+        return clinicPatientRepository.save(clinicPatient);
     }
 }

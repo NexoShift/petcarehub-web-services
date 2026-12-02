@@ -7,6 +7,7 @@ import com.nexoshift.petcarehub.clinicalattention.domain.model.entities.Medicati
 import com.nexoshift.petcarehub.clinicalattention.domain.model.entities.Treatment;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationByIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetCompletedClinicalConsultationsByPetIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetOpenClinicalConsultationsByPetIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.services.ClinicalConsultationQueryService;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,6 +27,15 @@ public class ClinicalAttentionContextFacadeImpl implements ClinicalAttentionCont
 
   public ClinicalAttentionContextFacadeImpl(ClinicalConsultationQueryService queryService) {
     this.queryService = queryService;
+  }
+
+  @Override
+  public boolean hasOpenConsultationInClinic(Long petId, Long clinicId) {
+    if (petId == null || petId <= 0 || clinicId == null || clinicId <= 0) {
+      return false;
+    }
+    return queryService.handle(new GetOpenClinicalConsultationsByPetIdQuery(petId)).stream()
+        .anyMatch(consultation -> clinicId.equals(consultation.getClinicId().clinicId()));
   }
 
   @Override

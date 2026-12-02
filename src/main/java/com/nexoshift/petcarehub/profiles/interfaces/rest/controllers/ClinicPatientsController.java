@@ -1,18 +1,21 @@
 package com.nexoshift.petcarehub.profiles.interfaces.rest.controllers;
 
 import com.nexoshift.petcarehub.profiles.application.internal.outboundservices.storage.ProfileImageStorageService;
+import com.nexoshift.petcarehub.profiles.domain.model.commands.DischargeClinicPatientCommand;
 import com.nexoshift.petcarehub.profiles.domain.model.queries.GetClinicPatientByIdQuery;
 import com.nexoshift.petcarehub.profiles.domain.model.queries.GetPatientPetsByClinicIdQuery;
 import com.nexoshift.petcarehub.profiles.domain.services.ClinicPatientCommandService;
 import com.nexoshift.petcarehub.profiles.domain.services.ClinicPatientQueryService;
 import com.nexoshift.petcarehub.profiles.interfaces.rest.resources.ClinicPatientResource;
 import com.nexoshift.petcarehub.profiles.interfaces.rest.resources.CreateClinicPatientResource;
+import com.nexoshift.petcarehub.profiles.interfaces.rest.resources.DischargeClinicPatientResource;
 import com.nexoshift.petcarehub.profiles.interfaces.rest.resources.PetResource;
 import com.nexoshift.petcarehub.profiles.interfaces.rest.transform.ClinicPatientResourceFromEntityAssembler;
 import com.nexoshift.petcarehub.profiles.interfaces.rest.transform.CreateClinicPatientCommandFromResourceAssembler;
 import com.nexoshift.petcarehub.profiles.interfaces.rest.transform.PetResourceFromEntityAssembler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -108,5 +111,32 @@ public class ClinicPatientsController {
                 .toList();
 
         return ResponseEntity.ok(resources);
+    }
+
+    /**
+     * Discharges a patient: the clinic stops seeing the pet (profile, history, AI). The link is
+     * kept with when and why. Registering the pet again with its code readmits it.
+     *
+     * @param clinicId the clinic identifier
+     * @param petId the pet identifier
+     * @param resource optional body with the reason
+     * @return the discharged clinic patient resource
+     */
+    @PutMapping("/{petId}/discharge")
+    @Operation(
+            summary = "Discharge clinic patient",
+            description = "Only the clinic admin. 404 if the pet is not an active patient, "
+                    + "409 if it has an open consultation in the clinic"
+    )
+    public ResponseEntity<ClinicPatientResource> dischargeClinicPatient(
+            @PathVariable Long clinicId,
+            @PathVariable Long petId,
+            @Valid @RequestBody(required = false) DischargeClinicPatientResource resource) {
+
+        var clinicPatient = clinicPatientCommandService.handle(new DischargeClinicPatientCommand(
+                clinicId, petId, resource == null ? null : resource.reason()));
+
+        return ResponseEntity.ok(
+                ClinicPatientResourceFromEntityAssembler.toResourceFromEntity(clinicPatient));
     }
 }

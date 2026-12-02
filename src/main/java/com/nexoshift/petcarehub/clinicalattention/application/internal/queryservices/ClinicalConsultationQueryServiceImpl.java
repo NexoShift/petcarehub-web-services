@@ -9,6 +9,7 @@ import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinic
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByPetIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetClinicalConsultationsByVeterinarianIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetCompletedClinicalConsultationsByPetIdQuery;
+import com.nexoshift.petcarehub.clinicalattention.domain.model.queries.GetOpenClinicalConsultationsByPetIdQuery;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ClinicId;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.ConsultationStatus;
 import com.nexoshift.petcarehub.clinicalattention.domain.model.valueobjects.PetId;
@@ -56,6 +57,16 @@ public class ClinicalConsultationQueryServiceImpl implements ClinicalConsultatio
     return consultationRepository.findAllByPetIdOrderByCreatedAtDesc(new PetId(query.petId()))
         .stream()
         .filter(consultation -> consultation.getStatus() == ConsultationStatus.COMPLETED)
+        .toList();
+  }
+
+  /** Interno: lo usa ClinicalAttentionContextFacade. No exponer en un controller. */
+  @Override
+  @Transactional(readOnly = true)
+  public List<ClinicalConsultation> handle(GetOpenClinicalConsultationsByPetIdQuery query) {
+    return consultationRepository.findAllByPetIdOrderByCreatedAtDesc(new PetId(query.petId()))
+        .stream()
+        .filter(consultation -> consultation.getStatus().isOpen())
         .toList();
   }
 
