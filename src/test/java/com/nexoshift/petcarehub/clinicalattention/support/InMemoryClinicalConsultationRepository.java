@@ -90,5 +90,8 @@ public class InMemoryClinicalConsultationRepository implements ClinicalConsultat
     consultation.getDiagnoses().stream()
         .filter(record -> record.getId() == null)
         .forEach(record -> ClinicalTestSupport.withId(record, ++recordSequence));
+    consultation.getTreatments().stream()
+        .filter(record -> record.getId() == null)
+        .forEach(record -> ClinicalTestSupport.withId(record, ++recordSequence));
   }
 }
